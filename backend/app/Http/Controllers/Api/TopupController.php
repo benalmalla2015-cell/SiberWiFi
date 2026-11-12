@@ -74,8 +74,10 @@ class TopupController extends Controller
 
         switch ($service->provider_endpoint) {
             case 'post':
-                $request->validate(['type' => 'required|in:adsl,line']);
-                $params['type'] = $request->type;
+                $request->validate(['type' => 'required|in:adsl,line,ftth']);
+                // The provider documents only adsl|line — FTTH lines answer
+                // correctly under `adsl` (verified live), so map it down.
+                $params['type'] = $request->type === 'ftth' ? 'adsl' : $request->type;
                 break;
             case 'electwater':
                 $request->validate(['placeid' => 'required|string']);
@@ -92,6 +94,11 @@ class TopupController extends Controller
         }
 
         $res = $this->provider->call($account, $service->provider_endpoint, $params, $mobile, null, $postBody);
+        // Translate provider keys to Arabic so the result card is fully
+        // localised on every app build — server-driven, no APK update needed.
+        if (is_array($res['data'] ?? null)) {
+            $res['data'] = $this->translateQueryKeys($res['data']);
+        }
         return $this->providerReply($res);
     }
 
@@ -419,14 +426,66 @@ class TopupController extends Controller
         );
     }
 
+    /**
+     * Map provider response keys to Arabic labels and localise common
+     * English tokens inside values (e.g. "Gigabyte(s)" → "جيجا").
+     * Unknown keys pass through unchanged — display-only, zero risk.
+     */
+    private function translateQueryKeys(array $data): array
+    {
+        $labels = [
+            'mobile' => 'رقم الهاتف', 'num' => 'الرقم',
+            'name' => 'اسم المشترك', 'subscriber' => 'المشترك', 'userid' => 'رقم المشترك',
+            'balance' => 'الرصيد', 'availableCredit' => 'الرصيد المتاح',
+            'avblnce' => 'رصيد الباقة المتبقي',
+            'baga_amount' => 'قيمة الباقة', 'baqaamt' => 'قيمة الباقة',
+            'minamtobill' => 'أقل مبلغ سداد', 'lessamt' => 'الرصيد الأدنى',
+            'expdate' => 'تاريخ الانتهاء', 'validity' => 'الصلاحية',
+            'mobileType' => 'نوع الخط', 'linetype' => 'بيانات الاشتراك',
+            'type' => 'النوع', 'rasid' => 'نوع الرصيد', 'israsid' => 'نوع الشحن',
+            'speed' => 'السرعة', 'billAmount' => 'قيمة الفاتورة',
+            'amount' => 'المبلغ', 'due' => 'المستحق', 'remain' => 'المتبقي',
+            'period' => 'الفترة', 'place' => 'المنطقة', 'placeName' => 'المنطقة',
+            'status' => 'الحالة', 'price' => 'السعر', 'net' => 'الصافي',
+            'charged' => 'المخصوم', 'packageid' => 'كود الباقة',
+            'sequenceId' => 'مرجع المزود', 'ref_id' => 'مرجع المزود',
+            'offername' => 'اسم العرض', 'offerkey' => 'مفتاح العرض',
+            'method' => 'طريقة التفعيل', 'solfa' => 'سلفة',
+            'units' => 'الوحدات', 'unit_price' => 'سعر الوحدة',
+            'provider_price' => 'تكلفة المزود', 'gateway' => 'البوابة',
+        ];
+        $units = [
+            'Gigabyte(s)' => 'جيجا', 'Megabyte(s)' => 'ميجا',
+            'Gigabytes' => 'جيجا', 'Megabytes' => 'ميجا',
+            'Gigabyte' => 'جيجا', 'Megabyte' => 'ميجا',
+            'success' => 'نجاح', 'prepaid' => 'دفع مسبق', 'postpaid' => 'فوترة',
+        ];
+
+        $out = [];
+        foreach ($data as $k => $v) {
+            $key = $labels[$k] ?? $k;
+            $out[$key] = is_string($v) ? strtr($v, $units) : $v;
+        }
+        return $out;
+    }
+
     private function validateTarget(TopupServiceSetting $service, string $num, Request $request): void
     {
         $fields = collect($service->meta['fields'] ?? []);
         $numField = $fields->firstWhere('key', 'num');
-        $len = (int) ($numField['len'] ?? 0);
+        // `len` accepts a single length ("8") or a CSV list ("8,9") —
+        // landline targets are 8 digits, fiber lines are 9.
+        $lens = array_filter(array_map(
+            'intval',
+            preg_split('/[,\s]+/', (string) ($numField['len'] ?? ''))
+        ));
 
-        if ($len > 0 && !preg_match('/^\d{' . $len . '}$/', $num)) {
-            abort(response()->json(['success' => false, 'message' => "الرقم يجب أن يكون {$len} خانات"], 422));
+        if ($lens && !preg_match('/^\d+$/', $num)) {
+            abort(response()->json(['success' => false, 'message' => 'الرقم يجب أن يكون أرقاماً فقط'], 422));
+        }
+        if ($lens && !in_array(strlen($num), $lens, true)) {
+            $label = implode(' أو ', $lens);
+            abort(response()->json(['success' => false, 'message' => "الرقم يجب أن يكون {$label} خانات"], 422));
         }
         if ($num === '') {
             abort(response()->json(['success' => false, 'message' => 'الرقم مطلوب'], 422));
@@ -462,7 +521,9 @@ class TopupController extends Controller
             ], [], $num],
             'post' => ['post', [
                 'action' => 'bill', 'amount' => $amount,
-                'type' => $request->input('type', 'line'),
+                // FTTH is a display label — the provider only knows
+                // adsl|line and resolves fiber lines under `adsl`.
+                'type' => $request->input('type', 'line') === 'ftth' ? 'adsl' : $request->input('type', 'line'),
             ], [], $num],
             // «way» numbers map to the provider's «why» endpoint — supports
             // optional rasid (credit type) and packageid (bundle code).

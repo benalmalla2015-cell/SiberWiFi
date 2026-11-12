@@ -82,7 +82,7 @@ class AuthController extends Controller
             $this->creditReferralCommission($referredBy, $user);
         }
 
-        $token = $user->createToken('mobile_app')->plainTextToken;
+        $token = $this->issueSessionToken($user, $request);
 
         if ($request->fcm_token) {
             $this->saveFcmToken($user->id, $request->fcm_token, $request);
@@ -129,17 +129,7 @@ class AuthController extends Controller
             return response()->json(['success' => false, 'message' => 'تم إيقاف الحساب من قبل إدارة التطبيق يرجى مراجعة الدعم الفني'], 403);
         }
 
-        // Sessions are scoped per app: logging in from the booster app must not
-        // revoke the customer app's token (and vice versa). Keep up to 3 live
-        // sessions per app — a new login must not kill sessions on the owner's
-        // other devices — while pruning anything older so dead tokens cannot
-        // accumulate forever.
-        $tokenName = $request->header('X-App-Type') === 'booster_app' ? 'booster_app' : 'mobile_app';
-        $keepIds = $user->tokens()->where('name', $tokenName)
-            ->latest('id')->limit(2)->pluck('id');
-        $user->tokens()->where('name', $tokenName)
-            ->whereNotIn('id', $keepIds)->delete();
-        $token = $user->createToken($tokenName)->plainTextToken;
+        $token = $this->issueSessionToken($user, $request);
 
         if ($request->fcm_token) {
             $this->saveFcmToken($user->id, $request->fcm_token, $request);
@@ -236,7 +226,7 @@ class AuthController extends Controller
 
         $network = \App\Models\Network::create($networkData);
 
-        $token = $user->createToken('mobile_app')->plainTextToken;
+        $token = $this->issueSessionToken($user, $request);
 
         if ($request->fcm_token) {
             $this->saveFcmToken($user->id, $request->fcm_token, $request);
@@ -447,6 +437,37 @@ class AuthController extends Controller
                 'last_used_at' => now(),
             ]
         );
+    }
+
+    /**
+     * Issue a Sanctum session token scoped per app AND per device.
+     *
+     * Earlier builds named every non-booster token 'mobile_app', so the
+     * customer app, owner app, scripts and other devices all shared one
+     * pool of three tokens — a login elsewhere pushed this token out and
+     * the app fell back to the login screen at random. Each (app, device)
+     * pair now owns its pool of up to 3 live tokens; older ones are pruned.
+     * Legacy 'mobile_app'/'booster_app' names remain valid — Sanctum
+     * authenticates by token value, the name is metadata only.
+     */
+    private function issueSessionToken(User $user, Request $request): string
+    {
+        $appScope = (string) $request->header('X-App-Type', 'mobile_app');
+        if (!preg_match('/^[a-z_]{3,40}$/', $appScope)) {
+            $appScope = 'mobile_app';
+        }
+        $deviceScope = substr(
+            hash('sha256', (string) $request->input('device_id', '')),
+            0, 16
+        );
+        $tokenName = $appScope . '|' . $deviceScope;
+
+        $keepIds = $user->tokens()->where('name', $tokenName)
+            ->latest('id')->limit(2)->pluck('id');
+        $user->tokens()->where('name', $tokenName)
+            ->whereNotIn('id', $keepIds)->delete();
+
+        return $user->createToken($tokenName)->plainTextToken;
     }
 
     private function generateAccountNumber(): string

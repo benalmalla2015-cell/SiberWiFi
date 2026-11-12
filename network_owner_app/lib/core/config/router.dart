@@ -36,8 +36,8 @@ import '../../features/mikrotik/presentation/screens/voucher_generator_screen.da
 import '../../features/mikrotik/presentation/screens/subscription_screen.dart';
 import '../../features/mikrotik/presentation/screens/remote_access_screen.dart';
 import '../../features/mikrotik/data/feature_keys.dart';
-import '../../features/mikrotik/presentation/widgets/feature_gate.dart';
 import '../../features/accounting/presentation/screens/acc_home_screen.dart';
+import '../../features/accounting/presentation/widgets/acc_feature_gate.dart';
 import '../../features/fiber_topup/presentation/screens/fiber_topup_screen.dart';
 
 import '../../features/accounting/providers/acc_providers.dart';
@@ -298,7 +298,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           // ── Track ACC — accounting routes (appended block, ACC-00) ──
           GoRoute(
             path: '/accounting',
-            builder: (context, state) => const FeatureGate(
+            builder: (context, state) => const AccFeatureGate(
               feature: AccFeatures.module,
               child: AccHomeScreen(),
             ),

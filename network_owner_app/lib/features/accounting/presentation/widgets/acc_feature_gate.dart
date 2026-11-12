@@ -28,6 +28,7 @@ class AccFeatureGate extends ConsumerWidget {
     required this.child,
     this.lockedTitle,
     this.lockedMessage,
+    this.lockedChild,
   });
 
   /// One of [AccFeatures] keys.
@@ -38,10 +39,15 @@ class AccFeatureGate extends ConsumerWidget {
   final String? lockedTitle;
   final String? lockedMessage;
 
+  /// Optional compact widget shown instead of [AccPremiumLockCard] when
+  /// the gate sits inside a constrained slot (e.g. a dashboard tile).
+  final Widget? lockedChild;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final allowed = ref.watch(accFeatureAllowedProvider(feature));
     if (allowed) return child;
+    if (lockedChild != null) return lockedChild!;
     return AccPremiumLockCard(
       title: lockedTitle,
       message: lockedMessage,

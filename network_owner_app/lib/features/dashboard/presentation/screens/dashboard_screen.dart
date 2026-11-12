@@ -4,8 +4,9 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/connectivity_service.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../accounting/presentation/screens/acc_subscription_screen.dart';
+import '../../../accounting/presentation/widgets/acc_feature_gate.dart';
 import '../../../mikrotik/data/feature_keys.dart';
-import '../../../mikrotik/presentation/widgets/feature_gate.dart';
 import '../providers/dashboard_provider.dart';
 import '../widgets/sales_chart_widget.dart';
 import '../widgets/recent_transactions_widget.dart';
@@ -527,14 +528,18 @@ class _OwnerManagementActionsRow extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: FeatureGate(
+          child: AccFeatureGate(
             feature: AccFeatures.module,
             lockedChild: _ActionTile(
               icon: Icons.account_balance_outlined,
               label: 'المحاسبة',
               color: AppColors.textGray,
               locked: true,
-              onTap: () => context.push('/mikrotik/subscription'),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const AccSubscriptionScreen(),
+                ),
+              ),
             ),
             child: _ActionTile(
               icon: Icons.account_balance_outlined,

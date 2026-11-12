@@ -254,7 +254,7 @@ class TopupServiceSettingsSeeder extends Seeder
             ['code' => 'post', 'name_ar' => 'هاتف ثابت / ADSL', 'category' => 'landline',
              'provider_endpoint' => 'post', 'sort_order' => 10,
              'meta' => [
-                'fields' => [['key' => 'num', 'type' => 'number', 'len' => 8, 'label' => 'رقم الهاتف الثابت'],
+                'fields' => [['key' => 'num', 'type' => 'number', 'len' => '8,9', 'label' => 'رقم الهاتف الثابت / الفايبر'],
                              ['key' => 'type', 'type' => 'select', 'label' => 'نوع الخدمة',
                               'options' => [['v' => 'line', 'l' => 'هاتف أرضي'], ['v' => 'adsl', 'l' => 'ADSL / يمن نت'], ['v' => 'ftth', 'l' => 'فايبر FTTH']]]],
                 'tabs' => ['rasid', 'packages'], 'query' => true, 'color' => '#2E4057',
