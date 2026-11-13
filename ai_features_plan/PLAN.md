@@ -229,10 +229,12 @@ customer_app: زر «مسح الكرت» في شاشة شحن الرصيد
 
 | التاريخ | المهمة | الحالة | ملاحظات |
 |---|---|---|---|
-| — | A Backend + staging | ⬜ | — |
-| — | B Filament settings | ⬜ | — |
+| 2026-11-13 | A Backend | ✅ | AiServiceProvider + routes/ai.php + AiChatService (سلسلة 6 نماذج + fallback) + PromptGuard + OcrController + ReceiptParser + 3 migrations + مفاتيح بقناتين (عميل/مالك) — اختبار لايف: رد حقيقي من gpt-oss-120b بشخصية «سارة» بالعربية ✓ — staging معلّق |
+| 2026-11-13 | B Filament settings | ✅ | صفحة AiSettings — تفعيل/مفاتيح مشفرة/شخصيات/نماذج — تُحفظ بـCrypt وتبقى مقنّعة |
 | — | C تطبيق العميل | ⬜ | — |
 | — | D تطبيق المالك | ⬜ | — |
+
+**ملاحظة بيئة محلية**: على Windows كان curl 60 لنقص CA — الحل `curl.cainfo`/`openssl.cafile` في php.ini يشيران لـcacert.pem (تم محلياً؛ السيرفر اللينكسي لا يحتاجه).
 
 ---
 

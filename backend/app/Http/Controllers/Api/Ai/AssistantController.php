@@ -1,0 +1,171 @@
+<?php
+
+namespace App\Http\Controllers\Api\Ai;
+
+use App\Http\Controllers\Controller;
+use App\Models\AppSetting;
+use App\Models\AiRateUsage;
+use App\Services\Ai\AiChatService;
+use App\Services\Ai\AiKeyProvider;
+use App\Services\Ai\AiUnavailableException;
+use App\Services\Ai\PromptGuard;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class AssistantController extends Controller
+{
+    public function health(Request $request): JsonResponse
+    {
+        $keys = AiKeyProvider::forUser($request->user());
+        return response()->json([
+            'success' => true,
+            'assistant_enabled' => $this->flag('ai.assistant.enabled'),
+            'ocr_enabled'       => $this->flag('ai.ocr.enabled'),
+            'chat_configured'   => $keys->hasAnyChatKey(),
+            'ocr_configured'    => (bool) $keys->ocrKey(),
+            'remaining_today'   => $this->remaining($request->user()),
+        ]);
+    }
+
+    public function persona(Request $request, AiChatService $chat): JsonResponse
+    {
+        if (!$this->flag('ai.assistant.enabled')) {
+            return $this->disabled();
+        }
+
+        $row = $this->usageRow($request->user());
+        return response()->json([
+            'success' => true,
+            'persona' => $chat->personaFor($request->user(), $row->persona_index),
+            'remaining_today' => $this->remaining($request->user()),
+        ]);
+    }
+
+    public function chat(Request $request): JsonResponse
+    {
+        if (!$this->flag('ai.assistant.enabled')) {
+            return $this->disabled();
+        }
+
+        $data = $request->validate([
+            'message' => 'required|string|max:2000',
+            'context' => 'nullable|string|max:1000',
+        ]);
+
+        if (!$this->consume($request->user(), 'chat_count')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'وصلت لحد رسائلك اليومية — جرب بكرة أو تواصل مع الدعم.',
+            ], 429);
+        }
+
+        $user = $request->user();
+        $keys = AiKeyProvider::forUser($user);
+        $chat = new AiChatService($keys, new PromptGuard($keys));
+        $row  = $this->usageRow($user);
+        $persona = $chat->personaFor($user, $row->persona_index);
+
+        try {
+            $result = $chat->chat($user, $data['message'], $persona, $data['context'] ?? null);
+        } catch (AiUnavailableException) {
+            return response()->json([
+                'success' => false,
+                'message' => 'المساعد غير متاح حالياً — حاول بعد قليل.',
+            ], 503);
+        }
+
+        return response()->json([
+            'success' => true,
+            'reply'   => $result['reply'],
+            'model'   => $result['model'],
+            'persona' => $result['persona'],
+            'remaining_today' => $this->remaining($user),
+        ]);
+    }
+
+    public function voice(Request $request): JsonResponse
+    {
+        if (!$this->flag('ai.assistant.enabled')) {
+            return $this->disabled();
+        }
+
+        $request->validate([
+            'audio' => 'required|file|mimes:m4a,aac,mp3,wav,ogg,webm|max:10240',
+            'context' => 'nullable|string|max:1000',
+        ]);
+
+        if (!$this->consume($request->user(), 'voice_count')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'وصلت لحد رسائلك الصوتية اليومية.',
+            ], 429);
+        }
+
+        $user = $request->user();
+        $keys = AiKeyProvider::forUser($user);
+        $chat = new AiChatService($keys, new PromptGuard($keys));
+
+        try {
+            $audio = $request->file('audio');
+            $transcript = $chat->transcribe($user, $audio->getRealPath(), $audio->getMimeType());
+
+            $row = $this->usageRow($user);
+            $persona = $chat->personaFor($user, $row->persona_index);
+            $result = $chat->chat($user, $transcript, $persona, $request->input('context'));
+        } catch (AiUnavailableException) {
+            return response()->json([
+                'success' => false,
+                'message' => 'تعذّر سماع الرسالة — حاول مرة أخرى أو اكتب سؤالك.',
+            ], 503);
+        }
+
+        return response()->json([
+            'success'    => true,
+            'transcript' => $transcript,
+            'reply'      => $result['reply'],
+            'model'      => $result['model'],
+            'persona'    => $result['persona'],
+            'remaining_today' => $this->remaining($user),
+        ]);
+    }
+
+    private function flag(string $key): bool
+    {
+        return AppSetting::get($key, '0') === '1' || AppSetting::get($key) === true;
+    }
+
+    private function usageRow($user): AiRateUsage
+    {
+        return AiRateUsage::today($user->id, crc32($user->id . today()->toDateString()));
+    }
+
+    private function remaining($user): int
+    {
+        $limit = (int) AppSetting::get('ai.rate_limit_per_day', 50);
+        $row = AiRateUsage::where('user_id', $user->id)->where('date', today())->first();
+        $used = $row ? $row->chat_count + $row->voice_count : 0;
+        return max(0, $limit - $used);
+    }
+
+    private function consume($user, string $column): bool
+    {
+        $limit = (int) AppSetting::get('ai.rate_limit_per_day', 50);
+        $row = $this->usageRow($user);
+        $row->refresh();
+
+        if ($row->chat_count + $row->voice_count >= $limit) {
+            return false;
+        }
+
+        $row->increment($column);
+        return true;
+    }
+
+    private function disabled(): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'message' => 'المساعد غير متاح حالياً.',
+        ], 503);
+    }
+}
