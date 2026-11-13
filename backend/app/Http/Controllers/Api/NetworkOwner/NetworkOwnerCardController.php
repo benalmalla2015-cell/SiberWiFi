@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Api\NetworkOwner;
 
 use App\Http\Controllers\Controller;
+use App\Models\AppSetting;
 use App\Models\Card;
 use App\Models\CardCategory;
 use App\Models\MikrotikRouter;
+use App\Models\MikrotikSubscription;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -318,6 +320,31 @@ class NetworkOwnerCardController extends Controller
                 'success' => false,
                 'message' => 'لم يتم العثور على أكواد كروت صالحة في الملف أو الحقل',
             ], 422);
+        }
+
+        // Free-tier upload quota per category — running trials/paid subs
+        // upload without a cap. Only bites while mikrotik.enforce is on,
+        // keeping pre-launch behaviour unlimited.
+        if (AppSetting::get('mikrotik.enforce', '0') === '1') {
+            $runningSub = MikrotikSubscription::where('user_id', $request->user()->id)
+                ->whereIn('status', ['trial', 'active'])
+                ->where('ends_at', '>', now())
+                ->exists();
+            if (! $runningSub) {
+                $limit = max(0, (int) AppSetting::get('mikrotik.free_upload_limit', 1000));
+                if ($limit > 0) {
+                    $existing = Card::where('category_id', $category->id)->count();
+                    $remaining = $limit - $existing;
+                    if (count($codes) > $remaining) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => $remaining > 0
+                                ? "الحد المجاني لرفع الكروت لهذه الفئة {$limit} كرت — المتبقي لك {$remaining}. اشترك أو بِع كروتك عبر التطبيق لرفع المزيد"
+                                : "بلغت الحد المجاني لرفع الكروت لهذه الفئة ({$limit} كرت) — اشترك أو بِع كروتك عبر التطبيق لرفع المزيد",
+                        ], 422);
+                    }
+                }
+            }
         }
 
         $now = now();

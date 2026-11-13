@@ -33,11 +33,14 @@ class MikroFeatures {
   static const remoteAccess = 'mikrotik.remote_access';
 
   /// Keys allowed for free / trial-expired accounts.
-  /// Everything not listed here is premium by default.
+  /// Everything not listed here is premium by default. Card creation
+  /// and digital listing stay free — the owner sells through the
+  /// customer app (growth loop); PDF/print stays premium.
   static const freeKeys = <String>{
     connection,
     monitoring,
     hotspotUsers,
+    voucherCards,
   };
 
   /// Every known key — used to validate server payloads.
@@ -103,10 +106,22 @@ class AccFeatures {
   static const posApp = 'acc.pos_app';
 
   /// Keys allowed for free / trial-expired accounts.
-  /// Everything not listed here is premium by default.
+  /// Everything not listed here is premium by default. Core daily ops
+  /// (sales, debts, collections, expenses, stock basics) stay free;
+  /// POS points, agents, reports, audit and backup stay premium.
   static const freeKeys = <String>{
     module,
     dashboard,
+    billing,
+    sales,
+    collections,
+    debts,
+    expenses,
+    balances,
+    categories,
+    inventory,
+    cashBoxes,
+    settings,
   };
 
   /// Every known key — used to validate server payloads.

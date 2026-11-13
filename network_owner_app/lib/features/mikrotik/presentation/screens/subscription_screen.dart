@@ -69,6 +69,11 @@ class SubscriptionScreen extends ConsumerWidget {
             padding: const EdgeInsets.all(16),
             children: [
               _StatusCard(state: d.entitlements),
+              if (d.entitlements != null &&
+                  d.entitlements!.milestones.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                _GrowthCard(state: d.entitlements!),
+              ],
               if (d.requests.any((r) => r.status == 'pending')) ...[
                 const SizedBox(height: 14),
                 _PendingNotice(
@@ -208,6 +213,138 @@ class _StatusCard extends StatelessWidget {
   static int? _daysLeft(DateTime end) {
     final d = end.difference(DateTime.now()).inDays;
     return d < 0 ? null : d;
+  }
+}
+
+/// Growth-loop card — encouraging (never coercive): selling cards
+/// through the customer app permanently unlocks premium features.
+/// All copy points at the benefit, not the paywall.
+class _GrowthCard extends StatelessWidget {
+  const _GrowthCard({required this.state});
+  final MikrotikEntitlementState state;
+
+  static const _featureLabels = {
+    'mikrotik.hotspot_pages': 'قوالب صفحات الدخول',
+    'mikrotik.card_templates': 'الطباعة وتصدير PDF',
+    'mikrotik.profiles': 'إدارة البروفايلات',
+    'mikrotik.queues': 'إدارة الطوابير والسرعات',
+    'mikrotik.pppoe': 'PPPoE',
+    'mikrotik.user_manager': 'User Manager',
+    'mikrotik.firewall': 'الجدار الناري',
+    'mikrotik.nat': 'NAT',
+    'mikrotik.network_tools': 'أدوات الشبكة',
+    'mikrotik.diagnostics': 'التشخيصات',
+    'mikrotik.system_admin': 'إدارة النظام',
+    'mikrotik.backup': 'النسخ الاحتياطي',
+    'mikrotik.telegram': 'بوت تيليجرام',
+    'mikrotik.remote_access': 'الوصول عن بُعد',
+  };
+
+  static String _label(String key) =>
+      _featureLabels[key] ?? key.split('.').last;
+
+  @override
+  Widget build(BuildContext context) {
+    final next = state.milestones.where((m) => !m.reached).firstOrNull;
+    final earned = state.milestones.where((m) => m.reached).toList();
+    final progress = next == null
+        ? 1.0
+        : (state.soldCards / next.threshold).clamp(0.0, 1.0);
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF0FBF4),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFBFEBD2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.trending_up, color: Color(0xFF0E8A4E), size: 20),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'اكسب ميزات مجانية بالبيع',
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      color: Color(0xFF0E8A4E)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'بِع ${state.soldCards} كرتاً عبر تطبيق العميل حتى الآن'
+            '${next != null ? ' — تبقّى ${next.threshold - state.soldCards} لتفتح: ${next.features.map(_label).join('، ')}' : ''}',
+            style: const TextStyle(
+                fontSize: 12.5, height: 1.6, color: AppColors.textGray),
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 7,
+              backgroundColor: const Color(0xFFDDF2E5),
+              valueColor:
+                  const AlwaysStoppedAnimation(Color(0xFF0E8A4E)),
+            ),
+          ),
+          const SizedBox(height: 10),
+          for (final m in state.milestones)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(
+                children: [
+                  Icon(
+                    m.reached
+                        ? Icons.check_circle
+                        : Icons.radio_button_unchecked,
+                    size: 16,
+                    color: m.reached
+                        ? const Color(0xFF0E8A4E)
+                        : AppColors.textLight,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${m.threshold} كرت — ${m.features.map(_label).join('، ')}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: m.reached
+                            ? AppColors.textDark
+                            : AppColors.textGray,
+                        fontWeight:
+                            m.reached ? FontWeight.w600 : FontWeight.normal,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 6),
+          const Text(
+            'رفع كروتك وعرضها للبيع مجاني دائماً — كل عملية بيع تقرّبك من ميزات إضافية دون اشتراك.',
+            style:
+                TextStyle(fontSize: 11, height: 1.6, color: AppColors.textLight),
+          ),
+          if (earned.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              'ميزات كسبتها بالفعل: ${earned.expand((m) => m.features).map(_label).join('، ')}',
+              style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF0E8A4E)),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 

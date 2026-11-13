@@ -15,6 +15,8 @@ class MikrotikEntitlementState {
     this.trialEndsAt,
     this.endsAt,
     this.features = const [],
+    this.soldCards = 0,
+    this.milestones = const [],
   });
 
   final String status;
@@ -31,11 +33,17 @@ class MikrotikEntitlementState {
   final DateTime? endsAt;
   final List<String> features;
 
+  /// Growth loop — cards sold through the customer app and the
+  /// milestone ladder that unlocks permanent free features.
+  final int soldCards;
+  final List<MikrotikMilestone> milestones;
+
   static DateTime? _dt(dynamic v) =>
       v == null ? null : DateTime.tryParse(v.toString());
 
   factory MikrotikEntitlementState.fromJson(Map<String, dynamic> j) {
     final plan = j['plan'];
+    final growth = j['growth'];
     return MikrotikEntitlementState(
       status: j['status']?.toString() ?? 'trial',
       trialing: j['trialing'] == true,
@@ -49,8 +57,41 @@ class MikrotikEntitlementState {
               ?.map((e) => e.toString())
               .toList() ??
           const [],
+      soldCards: growth is Map
+          ? (growth['sold_cards'] as num?)?.toInt() ?? 0
+          : 0,
+      milestones: growth is Map
+          ? ((growth['milestones'] as List?) ?? [])
+              .whereType<Map>()
+              .map((m) => MikrotikMilestone.fromJson(
+                  Map<String, dynamic>.from(m)))
+              .toList()
+          : const [],
     );
   }
+}
+
+/// One sales milestone — reaching `threshold` sold cards unlocks
+/// `features` permanently, even on the free tier.
+class MikrotikMilestone {
+  const MikrotikMilestone({
+    required this.threshold,
+    required this.features,
+    required this.reached,
+  });
+
+  final int threshold;
+  final List<String> features;
+  final bool reached;
+
+  factory MikrotikMilestone.fromJson(Map<String, dynamic> j) =>
+      MikrotikMilestone(
+        threshold: (j['threshold'] as num?)?.toInt() ?? 0,
+        features: ((j['features'] as List?) ?? [])
+            .map((e) => e.toString())
+            .toList(),
+        reached: j['reached'] == true,
+      );
 }
 
 /// A paid plan returned by GET /network-owner/mikrotik/plans.

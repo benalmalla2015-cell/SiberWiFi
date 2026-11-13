@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\NetworkOwner;
 
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
+use App\Models\Card;
 use App\Models\MikrotikPaymentRequest;
 use App\Models\MikrotikPlan;
 use App\Models\MikrotikSubscription;
@@ -56,6 +57,39 @@ class NetworkOwnerMikrotikSubscriptionController extends Controller
         $raw = AppSetting::get('mikrotik.free_features', '[]');
         $decoded = is_array($raw) ? $raw : (json_decode($raw, true) ?: []);
         return array_values(array_intersect($decoded, self::FEATURE_KEYS));
+    }
+
+    /**
+     * Growth loop — cards sold through the customer app earn feature
+     * unlocks permanently, paid sub or not. Threshold map is admin-
+     * editable: {"10": ["mikrotik.hotspot_pages"], ...}.
+     *
+     * @return array<int, array{threshold: int, features: array<int,string>}>
+     */
+    private function salesMilestones(): array
+    {
+        $raw = AppSetting::get('mikrotik.sales_milestones', '{}');
+        $decoded = is_array($raw) ? $raw : (json_decode($raw, true) ?: []);
+        $out = [];
+        foreach ($decoded as $threshold => $features) {
+            $t = (int) $threshold;
+            $keys = array_values(array_intersect((array) $features, self::FEATURE_KEYS));
+            if ($t >= 1 && $keys !== []) {
+                $out[] = ['threshold' => $t, 'features' => $keys];
+            }
+        }
+        usort($out, fn($a, $b) => $a['threshold'] <=> $b['threshold']);
+        return $out;
+    }
+
+    /** Cards sold through the customer app across the owner's networks. */
+    private function ownerSoldCards(User $user): int
+    {
+        $networkIds = $user->networks()->pluck('id');
+        if ($networkIds->isEmpty()) {
+            return 0;
+        }
+        return Card::sold()->whereIn('network_id', $networkIds)->count();
     }
 
     private function currentSubscription(int $userId): ?MikrotikSubscription
@@ -132,8 +166,22 @@ class NetworkOwnerMikrotikSubscriptionController extends Controller
         $revoked = array_intersect(
             $sub->revoked_features ?? [], self::FEATURE_KEYS);
         $base = $running ? self::FEATURE_KEYS : $this->freeFeatures();
+
+        // Earned features — sold-card milestones unlock permanently,
+        // even on the free tier (the growth loop).
+        $sold = $this->ownerSoldCards($request->user());
+        $milestones = [];
+        $earned = [];
+        foreach ($this->salesMilestones() as $m) {
+            $reached = $sold >= $m['threshold'];
+            if ($reached) {
+                $earned = array_merge($earned, $m['features']);
+            }
+            $milestones[] = $m + ['reached' => $reached];
+        }
+
         $features = array_values(array_diff(
-            array_unique(array_merge($base, $granted)), $revoked));
+            array_unique(array_merge($base, $granted, $earned)), $revoked));
 
         return response()->json([
             'success' => true,
@@ -151,6 +199,10 @@ class NetworkOwnerMikrotikSubscriptionController extends Controller
             'ends_at' => $sub->ends_at?->toDateTimeString(),
             'trial_days' => $this->trialDays(),
             'features' => $features,
+            'growth' => [
+                'sold_cards' => $sold,
+                'milestones' => $milestones,
+            ],
         ]);
     }
 
