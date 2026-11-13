@@ -27,12 +27,14 @@ class AssistantController extends Controller
         ]);
     }
 
-    public function persona(Request $request, AiChatService $chat): JsonResponse
+    public function persona(Request $request): JsonResponse
     {
         if (!$this->flag('ai.assistant.enabled')) {
             return $this->disabled();
         }
 
+        $keys = AiKeyProvider::forUser($request->user());
+        $chat = new AiChatService($keys, new PromptGuard($keys));
         $row = $this->usageRow($request->user());
         return response()->json([
             'success' => true,
@@ -136,7 +138,7 @@ class AssistantController extends Controller
 
     private function usageRow($user): AiRateUsage
     {
-        return AiRateUsage::today($user->id, crc32($user->id . today()->toDateString()));
+        return AiRateUsage::today($user->id, crc32($user->id . today()->toDateString()) % 8);
     }
 
     private function remaining($user): int

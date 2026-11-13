@@ -35,7 +35,7 @@ class OcrController extends Controller
         }
 
         $limit = (int) AppSetting::get('ai.rate_limit_per_day', 50);
-        $row = AiRateUsage::today($user->id, 0);
+        $row = AiRateUsage::today($user->id, crc32($user->id . today()->toDateString()) % 8);
         if ($row->ocr_count >= $limit) {
             return response()->json(['success' => false, 'message' => 'وصلت لحد قراءات الإيصالات اليومية.'], 429);
         }

@@ -205,8 +205,8 @@ customer_app: زر «مسح الكرت» في شاشة شحن الرصيد
 |---|---|---|---|---|
 | A | Backend: migrations + settings seed + AiChatService + personas + routes (chat/voice/ocr) + نشر staging | **هذه المحادثة (المسؤول)** | مفتاح Groq + OCR من المالك | ⬜ |
 | B | Filament: حقول إعدادات AI في مورد AppSettings (مشفرة + قناع) | هذه المحادثة (مع A) | A | ⬜ |
-| C | تطبيق العميل: شاشة مساعد بشخصيات + 🎤 + TTS + OCR autofill + QR مسح كرت | «AI customer app» | A أو mock | ⬜ |
-| D | تطبيق المالك: نفس البنية ببروبت/شخصيات المالك | «AI owner app» | A أو C | ⬜ |
+| C | تطبيق العميل: شاشة مساعد بشخصيات + 🎤 + TTS + OCR autofill + QR مسح كرت | «AI customer app» | A أو mock | ✅ |
+| D | تطبيق المالك: نفس البنية ببروبت/شخصيات المالك | «AI owner app» | A أو C | ✅ |
 
 **المطلوب من المالك**: (1) مفاتيح Groq + OCR.Space، (2) قائمة أسماء الشخصيات وأدوارها، (3) فتح محادثتي C وD.
 
@@ -229,10 +229,10 @@ customer_app: زر «مسح الكرت» في شاشة شحن الرصيد
 
 | التاريخ | المهمة | الحالة | ملاحظات |
 |---|---|---|---|
-| 2026-11-13 | A Backend | ✅ | AiServiceProvider + routes/ai.php + AiChatService (سلسلة 6 نماذج + fallback) + PromptGuard + OcrController + ReceiptParser + 3 migrations + مفاتيح بقناتين (عميل/مالك) — اختبار لايف: رد حقيقي من gpt-oss-120b بشخصية «سارة» بالعربية ✓ — staging معلّق |
+| 2026-11-13 | A Backend + staging | ✅ | مُنفَّذ ومنشور على `staging.saiberwifi.net` — AiServiceProvider + routes/ai.php + AiChatService (سلسلة 6 نماذج + fallback) + PromptGuard + OcrController + ReceiptParser + 3 migrations + مفاتيح بقناتين (عميل/مالك) — **اختبار لايف حقيقي عبر HTTPS: رد عربي من gpt-oss-120b بشخصية «ريم»** + health/persona يعملان + rate limit يتعقّب — إصلاحان ميدانيان: persona_index %8 (tinyint) + بناء يدوي للخدمة (لا DI) |
 | 2026-11-13 | B Filament settings | ✅ | صفحة AiSettings — تفعيل/مفاتيح مشفرة/شخصيات/نماذج — تُحفظ بـCrypt وتبقى مقنّعة |
-| — | C تطبيق العميل | ⬜ | — |
-| — | D تطبيق المالك | ⬜ | — |
+| 2026-11-13 | C تطبيق العميل | ✅ | features/assistant كاملة (شات + شخصيات + 🎤 record m4a + TTS بنبرة الجنس + عداد المتبقي) + OcrAssistSheet → تعبئة مقترحة بشارة «راجع» في شاشة الشحن + QR مسح كرت (mobile_scanner → تأكيد → حقل السند) + FAB متدرج بنبض «اسأل سايبر» + صلاحيات RECORD_AUDIO/CAMERA — dart analyze نظيف (0 أخطاء) — بانتظار اختبار ADB لايف |
+| 2026-11-13 | D تطبيق المالك | ✅ | features/assistant كاملة (شات+شخصيات+🎤+TTS+OcrAssistSheet) + FAB في لوحة التحكم + صلاحيات أندرويد؛ dart analyze نظيف — بانتظار اختبار ADB لايف |
 
 **ملاحظة بيئة محلية**: على Windows كان curl 60 لنقص CA — الحل `curl.cainfo`/`openssl.cafile` في php.ini يشيران لـcacert.pem (تم محلياً؛ السيرفر اللينكسي لا يحتاجه).
 
