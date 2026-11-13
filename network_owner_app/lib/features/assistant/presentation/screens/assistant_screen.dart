@@ -1,0 +1,228 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../data/assistant_service.dart';
+import '../providers/assistant_provider.dart';
+import '../widgets/assistant_composer.dart';
+import '../widgets/message_bubble.dart';
+import '../widgets/ocr_assist_sheet.dart';
+import '../widgets/persona_header.dart';
+import '../widgets/typing_dots.dart';
+
+/// «مساعد سايبر» — chat with the owner-support team (PLAN §4 + §6).
+/// Fully additive feature: talks only to /api/ai/* with the owner token,
+/// degrades to friendly Arabic states when the feature flag or the server
+/// is down — never crashes the screen.
+class AssistantScreen extends ConsumerStatefulWidget {
+  const AssistantScreen({super.key});
+
+  @override
+  ConsumerState<AssistantScreen> createState() => _AssistantScreenState();
+}
+
+class _AssistantScreenState extends ConsumerState<AssistantScreen> {
+  final _input = TextEditingController();
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _input.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _scrollToEnd() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) {
+        _scroll.animateTo(
+          _scroll.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = ref.watch(assistantEnabledProvider);
+    final state = ref.watch(assistantProvider);
+    ref.listen(assistantProvider.select((s) => s.messages.length),
+        (_, __) => _scrollToEnd());
+
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        titleSpacing: 0,
+        title: PersonaHeader(persona: state.persona),
+        actions: [
+          if (state.speaking)
+            IconButton(
+              onPressed: () =>
+                  ref.read(assistantProvider.notifier).stopSpeaking(),
+              icon: const Icon(Icons.volume_off_outlined),
+              tooltip: 'إيقاف الصوت',
+            )
+          else
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 4),
+              child: Icon(Icons.volume_up_outlined, color: Colors.white54),
+            ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      body: enabled.when(
+        loading: () => const Center(
+          child: CircularProgressIndicator(color: AppColors.primary),
+        ),
+        error: (_, __) => _UnavailableState(
+          onRetry: () => ref.invalidate(assistantEnabledProvider),
+        ),
+        data: (isEnabled) => !isEnabled
+            ? _UnavailableState(
+                onRetry: () => ref.invalidate(assistantEnabledProvider),
+              )
+            : Column(
+                children: [
+                  _RemainingChip(remaining: state.remainingToday),
+                  Expanded(
+                    child: state.messages.isEmpty
+                        ? _EmptyState(persona: state.persona)
+                        : ListView.builder(
+                            controller: _scroll,
+                            padding: const EdgeInsets.all(16),
+                            itemCount:
+                                state.messages.length + (state.sending ? 1 : 0),
+                            itemBuilder: (_, i) {
+                              if (i == state.messages.length) {
+                                return const TypingDots();
+                              }
+                              return AssistantMessageBubble(
+                                message: state.messages[i],
+                                persona: state.persona,
+                              );
+                            },
+                          ),
+                  ),
+                  AssistantComposer(
+                    controller: _input,
+                    sending: state.sending,
+                    recording: state.recording,
+                    onSend: () {
+                      ref
+                          .read(assistantProvider.notifier)
+                          .send(_input.text);
+                      _input.clear();
+                    },
+                    onMicTap: () => ref
+                        .read(assistantProvider.notifier)
+                        .toggleRecording(),
+                    onCancelRecording: () => ref
+                        .read(assistantProvider.notifier)
+                        .cancelRecording(),
+                    onReceiptTap: () => OcrAssistSheet.show(context),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+class _RemainingChip extends StatelessWidget {
+  final int? remaining;
+  const _RemainingChip({required this.remaining});
+
+  @override
+  Widget build(BuildContext context) {
+    if (remaining == null) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      color: AppColors.inputBg,
+      child: Text(
+        'رسائلك المتبقية اليوم: $remaining',
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 11, color: AppColors.textGray),
+      ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  final AssistantPersona persona;
+  const _EmptyState({required this.persona});
+
+  @override
+  Widget build(BuildContext context) {
+    final name = persona.name.isEmpty ? 'سايبر' : persona.name;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            PersonaAvatar(persona: persona, radius: 34),
+            const SizedBox(height: 16),
+            Text(
+              'مرحباً! أنا $name من فريق سايبر',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'اسألني عن شبكاتك، الكروت، المبيعات، أو أجهزة MikroTik — أو اضغط 🎤 وتكلّم مباشرة',
+              style: TextStyle(color: AppColors.textGray, fontSize: 13, height: 1.6),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _UnavailableState extends StatelessWidget {
+  final VoidCallback onRetry;
+  const _UnavailableState({required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppColors.primary.withValues(alpha: 0.07),
+              ),
+              child: const Icon(Icons.auto_awesome,
+                  size: 40, color: AppColors.primary),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'مساعد سايبر غير متاح حالياً',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'سيعود للعمل قريباً — يمكنك متابعة عملك بشكل طبيعي',
+              style: TextStyle(color: AppColors.textGray, fontSize: 13),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            OutlinedButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('إعادة المحاولة'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

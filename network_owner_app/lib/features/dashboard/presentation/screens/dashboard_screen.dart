@@ -7,6 +7,7 @@ import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../accounting/presentation/screens/acc_subscription_screen.dart';
 import '../../../accounting/presentation/widgets/acc_feature_gate.dart';
 import '../../../mikrotik/data/feature_keys.dart';
+import '../../../assistant/presentation/widgets/assistant_fab.dart';
 import '../providers/dashboard_provider.dart';
 import '../widgets/sales_chart_widget.dart';
 import '../widgets/recent_transactions_widget.dart';
@@ -88,6 +89,7 @@ class DashboardScreen extends ConsumerWidget {
           ),
         ),
       ),
+      floatingActionButton: const AssistantFab(),
     );
   }
 }

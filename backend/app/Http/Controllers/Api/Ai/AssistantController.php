@@ -17,9 +17,18 @@ class AssistantController extends Controller
     public function health(Request $request): JsonResponse
     {
         $keys = AiKeyProvider::forUser($request->user());
+        $enabled = $this->flag('ai.assistant.enabled');
+        // Rotate persona each screen visit — the user meets a different
+        // team member every time they open the assistant.
+        if ($enabled) {
+            $row = $this->usageRow($request->user());
+            $row->persona_index = ($row->persona_index + 1) % 8;
+            $row->save();
+        }
         return response()->json([
             'success' => true,
-            'assistant_enabled' => $this->flag('ai.assistant.enabled'),
+            'enabled' => $enabled,
+            'assistant_enabled' => $enabled,
             'ocr_enabled'       => $this->flag('ai.ocr.enabled'),
             'chat_configured'   => $keys->hasAnyChatKey(),
             'ocr_configured'    => (bool) $keys->ocrKey(),
@@ -92,7 +101,7 @@ class AssistantController extends Controller
         }
 
         $request->validate([
-            'audio' => 'required|file|mimes:m4a,aac,mp3,wav,ogg,webm|max:10240',
+            'audio' => 'required|file|mimes:m4a,aac,mp3,wav,ogg,webm,mp4,3gp,amr|max:10240',
             'context' => 'nullable|string|max:1000',
         ]);
 

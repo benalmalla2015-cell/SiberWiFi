@@ -7,6 +7,10 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../assistant/assistant_models.dart';
+import '../../../assistant/assistant_provider.dart';
+import '../../../assistant/assistant_service.dart';
+import '../../../assistant/widgets/qr_scan_screen.dart';
 import '../providers/wallet_provider.dart';
 
 class TopupScreen extends ConsumerStatefulWidget {
@@ -24,6 +28,8 @@ class _TopupScreenState extends ConsumerState<TopupScreen> {
   int? _selectedAccountId;
   File? _receiptImage;
   bool _loading = false;
+  bool _ocrLoading = false;
+  final Set<String> _suggested = {};
 
   @override
   void dispose() {
@@ -33,7 +39,7 @@ class _TopupScreenState extends ConsumerState<TopupScreen> {
     super.dispose();
   }
 
-  Future<void> _pickImage(ImageSource source) async {
+  Future<void> _pickImage(ImageSource source, {bool runOcr = false}) async {
     try {
       final picked = await _imagePicker.pickImage(
         source: source,
@@ -42,7 +48,9 @@ class _TopupScreenState extends ConsumerState<TopupScreen> {
         imageQuality: 80,
       );
       if (picked == null) return;
-      setState(() => _receiptImage = File(picked.path));
+      final file = File(picked.path);
+      setState(() => _receiptImage = file);
+      if (runOcr) _runOcr(file);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -52,7 +60,7 @@ class _TopupScreenState extends ConsumerState<TopupScreen> {
     }
   }
 
-  void _showImageSourceSheet() {
+  void _showImageSourceSheet({bool forOcr = false}) {
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -70,7 +78,7 @@ class _TopupScreenState extends ConsumerState<TopupScreen> {
                 title: const Text('التقاط صورة', style: TextStyle(fontFamily: 'Cairo')),
                 onTap: () {
                   Navigator.pop(context);
-                  _pickImage(ImageSource.camera);
+                  _pickImage(ImageSource.camera, runOcr: forOcr);
                 },
               ),
               ListTile(
@@ -78,12 +86,192 @@ class _TopupScreenState extends ConsumerState<TopupScreen> {
                 title: const Text('اختيار من المعرض', style: TextStyle(fontFamily: 'Cairo')),
                 onTap: () {
                   Navigator.pop(context);
-                  _pickImage(ImageSource.gallery);
+                  _pickImage(ImageSource.gallery, runOcr: forOcr);
                 },
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  void _readReceiptOcr() {
+    final image = _receiptImage;
+    if (image != null) {
+      _runOcr(image);
+    } else {
+      _showImageSourceSheet(forOcr: true);
+    }
+  }
+
+  Future<void> _runOcr(File image) async {
+    if (_ocrLoading) return;
+    setState(() => _ocrLoading = true);
+    try {
+      final result = await ref.read(assistantServiceProvider).ocr(image);
+      if (!mounted) return;
+      if (result.hasFields) {
+        _applyOcr(result);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تمت تعبئة الحقول المقترحة — راجعها قبل الإرسال'),
+            backgroundColor: AppColors.primary,
+          ),
+        );
+      } else if (result.rawText.isNotEmpty) {
+        _showOcrRawSheet(result.rawText);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تعذر قراءة الإيصال — جرّب صورة أوضح'),
+            backgroundColor: AppColors.accent,
+          ),
+        );
+      }
+    } on AssistantUnavailableException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: AppColors.accent),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _ocrLoading = false);
+    }
+  }
+
+  void _applyOcr(OcrResult r) {
+    setState(() {
+      if (r.amount != null) {
+        _amountCt.text = r.amount!;
+        _suggested.add('amount');
+      }
+      if (r.ref != null) {
+        _receiptCt.text = r.ref!;
+        _suggested.add('ref');
+      }
+      if (r.name != null) {
+        _senderNameCt.text = r.name!;
+        _suggested.add('name');
+      }
+    });
+  }
+
+  void _showOcrRawSheet(String rawText) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'النص المقروء من الإيصال',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontFamily: 'Cairo', fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                constraints: const BoxConstraints(maxHeight: 220),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.inputBg,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.divider),
+                ),
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    rawText,
+                    style: const TextStyle(fontFamily: 'Cairo', fontSize: 13, height: 1.6),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              OutlinedButton.icon(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: rawText));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('تم نسخ النص')),
+                  );
+                },
+                icon: const Icon(Icons.copy_rounded, size: 18),
+                label: const Text('نسخ النص', style: TextStyle(fontFamily: 'Cairo')),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _scanCard() async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const QrScanScreen()),
+    );
+    if (code == null || !mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('رقم الكرت المقروء', textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
+        content: Text(
+          code,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontFamily: 'Cairo', fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.primary, letterSpacing: 1),
+        ),
+        actionsAlignment: MainAxisAlignment.spaceEvenly,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('تعبئة', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      setState(() {
+        _receiptCt.text = code;
+        _suggested.remove('ref');
+      });
+    }
+  }
+
+  Widget _suggestedBadge(String field) {
+    if (!_suggested.contains(field)) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.photo_camera_rounded, size: 12, color: AppColors.primary),
+                SizedBox(width: 4),
+                Text(
+                  'مقترح من الإيصال — راجع قبل الإرسال',
+                  style: TextStyle(fontFamily: 'Cairo', fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.primary),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -356,11 +544,13 @@ class _TopupScreenState extends ConsumerState<TopupScreen> {
             TextField(
               controller: _amountCt,
               keyboardType: TextInputType.number,
+              onChanged: (_) => setState(() => _suggested.remove('amount')),
               decoration: const InputDecoration(
                 labelText: 'المبلغ (ر.ي)',
                 prefixIcon: Icon(Icons.attach_money_rounded),
               ),
             ),
+            _suggestedBadge('amount'),
             const SizedBox(height: 20),
             const Text('بيانات التحويل', style: TextStyle(fontFamily: 'Cairo', fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textDark)),
             const SizedBox(height: 12),
@@ -368,23 +558,46 @@ class _TopupScreenState extends ConsumerState<TopupScreen> {
               controller: _receiptCt,
               keyboardType: TextInputType.text,
               textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
+              onChanged: (_) => setState(() => _suggested.remove('ref')),
+              decoration: InputDecoration(
                 labelText: 'رقم الحوالة / رقم سند الإيداع المصرفي',
-                prefixIcon: Icon(Icons.receipt_long_rounded),
+                prefixIcon: const Icon(Icons.receipt_long_rounded),
+                suffixIcon: IconButton(
+                  tooltip: 'مسح الكرت',
+                  icon: const Icon(Icons.qr_code_scanner_rounded, color: AppColors.primary),
+                  onPressed: _scanCard,
+                ),
               ),
             ),
+            _suggestedBadge('ref'),
             const SizedBox(height: 16),
             TextField(
               controller: _senderNameCt,
               keyboardType: TextInputType.text,
               textInputAction: TextInputAction.done,
+              onChanged: (_) => setState(() => _suggested.remove('name')),
               decoration: const InputDecoration(
                 labelText: 'اسم المودع / اسم المرسل',
                 prefixIcon: Icon(Icons.person_outline_rounded),
               ),
             ),
+            _suggestedBadge('name'),
             const SizedBox(height: 24),
-            const Text('صورة سند الإيداع', style: TextStyle(fontFamily: 'Cairo', fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textDark)),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text('صورة سند الإيداع', style: TextStyle(fontFamily: 'Cairo', fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textDark)),
+                ),
+                TextButton.icon(
+                  onPressed: _ocrLoading ? null : _readReceiptOcr,
+                  icon: _ocrLoading
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.document_scanner_rounded, size: 18),
+                  label: const Text('قراءة الإيصال', style: TextStyle(fontFamily: 'Cairo', fontSize: 13, fontWeight: FontWeight.w600)),
+                  style: TextButton.styleFrom(foregroundColor: AppColors.primary),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
             _buildReceiptImage(),
             const SizedBox(height: 32),

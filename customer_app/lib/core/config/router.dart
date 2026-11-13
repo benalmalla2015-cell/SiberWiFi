@@ -24,6 +24,7 @@ import '../../features/offers/presentation/screens/offers_screen.dart';
 import '../../features/bills/presentation/screens/bill_payment_screen.dart';
 import '../../features/booster/presentation/screens/network_booster_screen.dart';
 import '../../features/booster/presentation/screens/apps_picker_screen.dart';
+import '../../features/assistant/assistant_screen.dart';
 import '../theme/app_theme.dart';
 import '../widgets/main_scaffold.dart';
 import '../widgets/splash_screen.dart';
@@ -155,6 +156,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/booster/apps',
         builder: (_, __) => const AppsPickerScreen(),
+      ),
+      GoRoute(
+        path: '/assistant',
+        builder: (_, __) => const AssistantScreen(),
       ),
     ],
   );

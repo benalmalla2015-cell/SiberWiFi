@@ -60,8 +60,8 @@ class TopupServiceSettingResource extends Resource
                 ->numeric()
                 ->default(0)
                 ->minValue(0)
-                ->visible(fn (Forms\Get $get) => $get('fee_type') !== 'none')
-                ->suffix(fn (Forms\Get $get) => $get('fee_type') === 'percent' ? '%' : 'ر.ي'),
+                ->visible(fn ($get) => $get('fee_type') !== 'none')
+                ->suffix(fn ($get) => $get('fee_type') === 'percent' ? '%' : 'ر.ي'),
             Forms\Components\TextInput::make('sort_order')
                 ->label('الترتيب')
                 ->numeric()
@@ -110,7 +110,7 @@ class TopupServiceSettingResource extends Resource
                 ->keyLabel('معرّف المنطقة (placeid)')
                 ->valueLabel('اسم المنطقة')
                 ->helperText('تظهر للعميل كقائمة منسدلة في خدمتي الكهرباء والماء — انسخها من لوحة المزود.')
-                ->visible(fn (Forms\Get $get) => $get('category') === 'utility'),
+                ->visible(fn ($get) => $get('category') === 'utility'),
             Forms\Components\Toggle::make('is_active')->label('مفعّلة')->default(true),
         ]);
     }

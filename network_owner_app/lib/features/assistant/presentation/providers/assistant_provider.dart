@@ -1,0 +1,172 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../data/assistant_service.dart';
+import '../../data/voice_service.dart';
+
+final assistantEnabledProvider = FutureProvider<bool>(
+  (ref) => ref.read(assistantServiceProvider).isEnabled(),
+);
+
+class AssistantMessage {
+  final String text;
+  final bool fromUser;
+  final bool isError;
+  final DateTime time;
+
+  AssistantMessage({
+    required this.text,
+    required this.fromUser,
+    this.isError = false,
+    DateTime? time,
+  }) : time = time ?? DateTime.now();
+}
+
+class AssistantState {
+  final List<AssistantMessage> messages;
+  final AssistantPersona persona;
+  final int? remainingToday;
+  final bool sending;
+  final bool recording;
+  final bool speaking;
+
+  const AssistantState({
+    this.messages = const [],
+    this.persona = AssistantPersona.fallback,
+    this.remainingToday,
+    this.sending = false,
+    this.recording = false,
+    this.speaking = false,
+  });
+
+  AssistantState copyWith({
+    List<AssistantMessage>? messages,
+    AssistantPersona? persona,
+    int? remainingToday,
+    bool? sending,
+    bool? recording,
+    bool? speaking,
+  }) =>
+      AssistantState(
+        messages: messages ?? this.messages,
+        persona: persona ?? this.persona,
+        remainingToday: remainingToday ?? this.remainingToday,
+        sending: sending ?? this.sending,
+        recording: recording ?? this.recording,
+        speaking: speaking ?? this.speaking,
+      );
+}
+
+final assistantProvider =
+    NotifierProvider<AssistantController, AssistantState>(
+  AssistantController.new,
+);
+
+class AssistantController extends Notifier<AssistantState> {
+  AssistantService get _service => ref.read(assistantServiceProvider);
+  AssistantVoiceService get _voice => ref.read(voiceServiceProvider);
+
+  @override
+  AssistantState build() => const AssistantState();
+
+  void _append(AssistantMessage message) {
+    state = state.copyWith(messages: [...state.messages, message]);
+  }
+
+  void _applyReply(AssistantReply reply) {
+    final persona = reply.persona != null && reply.persona!.name.isNotEmpty
+        ? reply.persona!
+        : state.persona;
+    state = state.copyWith(
+      persona: persona,
+      remainingToday: reply.remainingToday ?? state.remainingToday,
+    );
+    if (reply.reply.isNotEmpty) {
+      _append(AssistantMessage(text: reply.reply, fromUser: false));
+      unawaitedSpeak(reply.reply, persona.gender);
+    }
+  }
+
+  void unawaitedSpeak(String text, String gender) {
+    state = state.copyWith(speaking: true);
+    _voice
+        .speak(text, gender: gender)
+        .whenComplete(() => state = state.copyWith(speaking: false));
+  }
+
+  Future<void> stopSpeaking() async {
+    await _voice.stopSpeaking();
+    state = state.copyWith(speaking: false);
+  }
+
+  Future<void> send(String text) async {
+    final message = text.trim();
+    if (message.isEmpty || state.sending || state.recording) return;
+    _append(AssistantMessage(text: message, fromUser: true));
+    state = state.copyWith(sending: true);
+    try {
+      _applyReply(await _service.chat(message));
+    } catch (e) {
+      _append(AssistantMessage(
+        text: _friendly(e),
+        fromUser: false,
+        isError: true,
+      ));
+    } finally {
+      state = state.copyWith(sending: false);
+    }
+  }
+
+  /// Tap-to-toggle recording: first tap starts, second tap stops and sends.
+  Future<void> toggleRecording() async {
+    if (state.sending) return;
+    if (!state.recording) {
+      final started = await _voice.start();
+      state = state.copyWith(recording: started);
+      return;
+    }
+    state = state.copyWith(recording: false, sending: true);
+    try {
+      final path = await _voice.stop();
+      if (path == null) {
+        _append(AssistantMessage(
+          text: 'لم يصلني صوت واضح — حاول مرة أخرى أو اكتب رسالتك',
+          fromUser: false,
+          isError: true,
+        ));
+        return;
+      }
+      _append(AssistantMessage(text: '🎤 رسالة صوتية', fromUser: true));
+      final reply = await _service.voice(path);
+      final transcript = reply.transcript;
+      if (transcript != null && transcript.isNotEmpty) {
+        final messages = [...state.messages];
+        messages[messages.length - 1] = AssistantMessage(
+          text: '🎤 $transcript',
+          fromUser: true,
+        );
+        state = state.copyWith(messages: messages);
+      }
+      _applyReply(reply);
+    } catch (e) {
+      _append(AssistantMessage(
+        text: _friendly(e),
+        fromUser: false,
+        isError: true,
+      ));
+    } finally {
+      state = state.copyWith(sending: false);
+    }
+  }
+
+  Future<void> cancelRecording() async {
+    await _voice.cancel();
+    state = state.copyWith(recording: false);
+  }
+
+  String _friendly(Object e) {
+    if (e is AssistantDisabledException) {
+      return 'مساعد سايبر غير متاح حالياً — جرّب لاحقاً';
+    }
+    final text = e.toString();
+    return text.isEmpty ? 'مساعد سايبر غير متاح حالياً — حاول بعد قليل' : text;
+  }
+}

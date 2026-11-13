@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../theme/app_theme.dart';
+import '../../features/assistant/widgets/assistant_fab.dart';
 import '../../features/networks/presentation/providers/networks_provider.dart';
 import 'offline_banner.dart';
 
@@ -38,6 +39,9 @@ class MainScaffold extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       backgroundColor: Colors.white,
+      // Support tickets screen has its own extended FAB — avoid overlap.
+      floatingActionButton:
+          location == '/support' ? null : const AssistantFab(),
       body: Column(
         children: [
           const OfflineBanner(),
