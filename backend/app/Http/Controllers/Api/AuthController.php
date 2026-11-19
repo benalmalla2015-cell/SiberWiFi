@@ -27,7 +27,7 @@ class AuthController extends Controller
             'region_id'             => 'required|exists:regions,id',
             'directorate_id'        => 'required|exists:directorates,id',
             'sub_directorate_id'    => 'required|exists:sub_directorates,id',
-            'device_id'             => 'nullable|string|max:191',
+            'device_id'             => 'required|string|max:191|unique:users,device_id',
             'password_confirmation' => 'required',
         ], [
             'phone.regex' => 'يجب أن يتكون رقم الجوال من 9 أرقام',
@@ -72,7 +72,7 @@ class AuthController extends Controller
             'directorate_id'     => $directorate->id,
             'sub_directorate_id' => $subDirectorate->id,
             'account_number'     => $this->generateAccountNumber(),
-            'device_id'          => null,
+            'device_id'          => $request->device_id,
             'referral_code'      => $this->generateReferralCode(),
             'referred_by'        => $referredBy,
             'is_active'          => true,
@@ -129,6 +129,23 @@ class AuthController extends Controller
             return response()->json(['success' => false, 'message' => 'تم إيقاف الحساب من قبل إدارة التطبيق يرجى مراجعة الدعم الفني'], 403);
         }
 
+        // One device <-> one account. A bound account only accepts its own
+        // device; an unbound (legacy) account binds to its login device —
+        // unless that device is already bound to a different account.
+        if ($user->device_id) {
+            if ($user->device_id !== (string) $request->device_id) {
+                return response()->json(['success' => false, 'message' => 'هذا الحساب مرتبط بجهاز آخر'], 403);
+            }
+        } elseif ($request->filled('device_id')) {
+            $deviceTaken = User::where('device_id', $request->device_id)
+                ->where('id', '!=', $user->id)->exists();
+            if ($deviceTaken) {
+                return response()->json(['success' => false, 'message' => 'هذا الجهاز مرتبط بحساب آخر'], 403);
+            }
+            $user->device_id = $request->device_id;
+            $user->save();
+        }
+
         $token = $this->issueSessionToken($user, $request);
 
         if ($request->fcm_token) {
@@ -155,7 +172,7 @@ class AuthController extends Controller
             }],
             'phone'                 => ['required', 'regex:/^[0-9]{9}$/', 'unique:users,phone'],
             'password'              => 'required|string|min:6|confirmed',
-            'device_id'             => 'nullable|string|max:191',
+            'device_id'             => 'required|string|max:191|unique:users,device_id',
             'password_confirmation' => 'required',
             'network_name'            => 'required|string|max:255',
             'region_id'               => 'required|exists:regions,id',
@@ -195,7 +212,7 @@ class AuthController extends Controller
             'directorate_id'     => $request->directorate_id,
             'sub_directorate_id' => $subDirectorate->id,
             'account_number'     => $this->generateAccountNumber(),
-            'device_id'          => null,
+            'device_id'          => $request->device_id,
             'referral_code'      => $this->generateReferralCode(),
             'is_active'          => true,
         ]);
