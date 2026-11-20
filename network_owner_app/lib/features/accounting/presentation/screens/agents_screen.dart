@@ -83,16 +83,16 @@ class AgentsScreen extends ConsumerWidget {
       BuildContext ctx, WidgetRef ref, AccAgent a) async {
     final ok = await showDialog<bool>(
       context: ctx,
-      builder: (_) => AlertDialog(
+      builder: (dCtx) => AlertDialog(
         title: const Text('حذف المستخدم'),
         content: Text(
             'حذف «${a.displayName}» يلغي دخوله لقسم المحاسبة فوراً. متابعة؟'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
+              onPressed: () => Navigator.pop(dCtx, false),
               child: const Text('إلغاء')),
           TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
+            onPressed: () => Navigator.pop(dCtx, true),
             child:
                 const Text('حذف', style: TextStyle(color: AppColors.error)),
           ),

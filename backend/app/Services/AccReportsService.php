@@ -500,6 +500,7 @@ class AccReportsService
         }
 
         $totals = (clone $query)
+            ->reorder()
             ->join('acc_journal_lines', 'acc_journal_entries.id', '=', 'acc_journal_lines.entry_id')
             ->selectRaw('SUM(acc_journal_lines.debit) as d, SUM(acc_journal_lines.credit) as c')
             ->first();

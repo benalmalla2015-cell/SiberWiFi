@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
@@ -36,6 +37,18 @@ class ApiClient {
     '/auth/verify-otp',
     '/auth/logout',
   ];
+
+  /// GET paths served from a local snapshot when the network is
+  /// unreachable — accounting screens and the fixed-line catalog must
+  /// keep rendering offline (fresh data replaces the snapshot on every
+  /// successful fetch, so it self-heals the moment connectivity is back).
+  static const _offlineCachePrefixes = [
+    '/network-owner/accounting/',
+    '/topup/',
+  ];
+
+  /// Snapshots bigger than this are not kept (e.g. backup downloads).
+  static const _offlineCacheMaxBytes = 512 * 1024;
 
   ApiClient() {
     _dio = Dio(
@@ -85,7 +98,29 @@ class ApiClient {
 
           return handler.next(options);
         },
-        onError: (error, handler) {
+        onResponse: (response, handler) async {
+          if (_isOfflineCacheable(response.requestOptions)) {
+            await _storeSnapshot(response.requestOptions, response.data);
+          }
+          return handler.next(response);
+        },
+        onError: (error, handler) async {
+          // Connectivity failure (no response at all) on a cacheable
+          // read → replay the last snapshot instead of erroring out.
+          if (error.response == null &&
+              _isOfflineCacheable(error.requestOptions)) {
+            final snapshot = await _readSnapshot(error.requestOptions);
+            if (snapshot != null) {
+              error.requestOptions.extra['from_cache'] = true;
+              return handler.resolve(
+                Response(
+                  requestOptions: error.requestOptions,
+                  data: snapshot,
+                  statusCode: 200,
+                ),
+              );
+            }
+          }
           if (error.response != null) {
             final data = error.response!.data;
             if (error.response!.statusCode == 403 &&
@@ -220,5 +255,39 @@ class ApiClient {
       return FormData.fromMap(data, ListFormat.multiCompatible);
     }
     return data;
+  }
+
+  // ── Offline read snapshots ──────────────────────────────────
+
+  bool _isOfflineCacheable(RequestOptions o) =>
+      o.method == 'GET' &&
+      _offlineCachePrefixes.any((p) => o.path.startsWith(p));
+
+  /// The key binds the snapshot to both the request URI and the token's
+  /// tail, so switching accounts never leaks another tenant's data.
+  String _snapshotKey(RequestOptions o) {
+    final token = o.headers['Authorization']?.toString() ?? '';
+    final tail = token.length > 10 ? token.substring(token.length - 10) : token;
+    return 'apc:${tail.hashCode}:${o.uri.toString().hashCode}';
+  }
+
+  Future<void> _storeSnapshot(RequestOptions o, dynamic data) async {
+    try {
+      final encoded = jsonEncode({'d': data});
+      if (encoded.length > _offlineCacheMaxBytes) return;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_snapshotKey(o), encoded);
+    } catch (_) {}
+  }
+
+  Future<dynamic> _readSnapshot(RequestOptions o) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_snapshotKey(o));
+      if (raw == null) return null;
+      return (jsonDecode(raw) as Map<String, dynamic>)['d'];
+    } catch (_) {
+      return null;
+    }
   }
 }

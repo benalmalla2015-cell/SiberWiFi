@@ -83,15 +83,15 @@ class CardCategoriesScreen extends ConsumerWidget {
       BuildContext ctx, WidgetRef ref, AccCardCategory c) async {
     final ok = await showDialog<bool>(
       context: ctx,
-      builder: (_) => AlertDialog(
+      builder: (dCtx) => AlertDialog(
         title: const Text('حذف الفئة'),
         content: Text('حذف «${c.name}» نهائياً؟ الفئات ذات الحركات لا تُحذف.'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
+              onPressed: () => Navigator.pop(dCtx, false),
               child: const Text('إلغاء')),
           TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
+            onPressed: () => Navigator.pop(dCtx, true),
             child:
                 const Text('حذف', style: TextStyle(color: AppColors.error)),
           ),

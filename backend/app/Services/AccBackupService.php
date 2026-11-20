@@ -79,6 +79,32 @@ class AccBackupService
         'acc_audit_log',
     ];
 
+    /**
+     * Child tables that carry no network_owner_id of their own —
+     * their rows inherit the tenant scope through the parent row.
+     */
+    private const PARENT_SCOPE = [
+        'acc_journal_lines' => ['entry_id', 'acc_journal_entries'],
+        'acc_pos_order_items' => ['order_id', 'acc_pos_orders'],
+        'acc_sale_items' => ['sale_id', 'acc_sales'],
+    ];
+
+    /** Tenant-scoped query on any acc_* table, direct or via parent. */
+    private function scopedQuery(string $table, int $ownerId)
+    {
+        $query = DB::table($table);
+        if (Schema::hasColumn($table, 'network_owner_id')) {
+            return $query->where('network_owner_id', $ownerId);
+        }
+        if (isset(self::PARENT_SCOPE[$table])) {
+            [$fk, $parent] = self::PARENT_SCOPE[$table];
+            return $query->whereIn($fk, DB::table($parent)
+                ->where('network_owner_id', $ownerId)
+                ->select('id'));
+        }
+        return $query;
+    }
+
     /** Export the tenant's acc_* rows into a registered snapshot. */
     public function export(AccContext $ctx): AccBackup
     {
@@ -89,8 +115,7 @@ class AccBackupService
             if (! Schema::hasTable($table)) {
                 continue;
             }
-            $rows = DB::table($table)
-                ->where('network_owner_id', $ctx->ownerId)
+            $rows = $this->scopedQuery($table, $ctx->ownerId)
                 ->orderBy('id')
                 ->get()
                 ->map(fn ($r) => (array) $r)
@@ -196,12 +221,13 @@ class AccBackupService
                     if (! Schema::hasTable($table)) {
                         continue;
                     }
-                    DB::table($table)->where('network_owner_id', $ctx->ownerId)->delete();
+                    $this->scopedQuery($table, $ctx->ownerId)->delete();
                 }
                 foreach (self::TABLES as $table) {
                     if (! Schema::hasTable($table) || ! isset($tables[$table])) {
                         continue;
                     }
+                    $hasOwnerColumn = Schema::hasColumn($table, 'network_owner_id');
                     foreach ($tables[$table] as $row) {
                         $row = (array) $row;
                         // Original ids are preserved so the restored
@@ -209,7 +235,9 @@ class AccBackupService
                         // internally consistent.
                         // Force the tenant scope — a snapshot restores
                         // into the restoring owner, never its origin.
-                        $row['network_owner_id'] = $ctx->ownerId;
+                        if ($hasOwnerColumn) {
+                            $row['network_owner_id'] = $ctx->ownerId;
+                        }
                         DB::table($table)->insert($row);
                         $restored++;
                     }

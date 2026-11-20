@@ -30,8 +30,11 @@ else:
 
 CMD = (
     f"cd {REMOTE_APP} && "
-    "echo '--- remote migration count ---' && ls database/migrations/ | wc -l ; "
-    "echo '--- remote migrations ---' && ls database/migrations/"
+    "echo '--- journal/backup routes in deployed api_accounting.php ---' && "
+    "grep -n 'journal\\|backup' routes/api_accounting.php | head -15 ; "
+    "echo '--- route:list check ---' && "
+    "php artisan route:list --path=accounting 2>&1 | grep -i 'journal\\|backup\\|sync' | head -15 ; "
+    "echo '--- route cache files ---' && ls -la bootstrap/cache/routes* 2>&1"
 )
 _, out, err = client.exec_command(CMD, timeout=120)
 out.channel.recv_exit_status()

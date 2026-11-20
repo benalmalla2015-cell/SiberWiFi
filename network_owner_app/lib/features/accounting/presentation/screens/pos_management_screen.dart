@@ -81,15 +81,15 @@ class PosManagementScreen extends ConsumerWidget {
       BuildContext ctx, WidgetRef ref, AccPosPoint p) async {
     final ok = await showDialog<bool>(
       context: ctx,
-      builder: (_) => AlertDialog(
+      builder: (dCtx) => AlertDialog(
         title: const Text('حذف نقطة البيع'),
         content: Text('حذف «${p.name}» يفك ارتباط أجهزتها. متابعة؟'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
+              onPressed: () => Navigator.pop(dCtx, false),
               child: const Text('إلغاء')),
           TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
+            onPressed: () => Navigator.pop(dCtx, true),
             child:
                 const Text('حذف', style: TextStyle(color: AppColors.error)),
           ),
