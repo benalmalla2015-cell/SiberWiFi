@@ -1236,6 +1236,7 @@ class _TelegramTabState extends State<_TelegramTab> {
   final _chat = TextEditingController();
   bool _loading = true;
   bool _sending = false;
+  bool _fetching = false;
 
   @override
   void initState() {
@@ -1254,10 +1255,30 @@ class _TelegramTabState extends State<_TelegramTab> {
     }
   }
 
+  /// Validates + persists the fields. Returns true when saved.
+  Future<bool> _saveFields() async {
+    final token = _token.text.trim();
+    final chatId = _chat.text.trim();
+    String? invalid;
+    if (token.isNotEmpty && !TelegramSettings.isValidTokenFormat(token)) {
+      invalid = 'صيغة التوكن غير صحيحة — انسخه كاملاً من @BotFather (مثال: 123456789:AABC…)';
+    } else if (chatId.isNotEmpty &&
+        !TelegramSettings.isValidChatIdFormat(chatId)) {
+      invalid = 'صيغة Chat ID غير صحيحة — يجب أن يكون رقماً فقط';
+    }
+    if (invalid != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(invalid),
+          backgroundColor: AppColors.accent,
+          behavior: SnackBarBehavior.floating));
+      return false;
+    }
+    await TelegramSettings.instance.save(token, chatId);
+    return true;
+  }
+
   Future<void> _save() async {
-    await TelegramSettings.instance
-        .save(_token.text, _chat.text);
-    if (mounted) {
+    if (await _saveFields() && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('تم حفظ الإعدادات'),
           behavior: SnackBarBehavior.floating));
@@ -1265,6 +1286,18 @@ class _TelegramTabState extends State<_TelegramTab> {
   }
 
   Future<void> _test() async {
+    // Persist the fields first so the test always uses what's on screen —
+    // otherwise a corrected-but-unsaved token still sends the old one.
+    final messenger = ScaffoldMessenger.of(context);
+    await _saveFields();
+    if (TelegramSettings.instance.token.isEmpty ||
+        TelegramSettings.instance.chatId.isEmpty) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('أدخل Token و Chat ID أولاً'),
+          backgroundColor: AppColors.accent,
+          behavior: SnackBarBehavior.floating));
+      return;
+    }
     setState(() => _sending = true);
     final err = await TelegramSettings.instance.sendMessage(
         'تنبيه تجريبي من تطبيق سايبر لإدارة المايكروتك ✅');
@@ -1276,6 +1309,53 @@ class _TelegramTabState extends State<_TelegramTab> {
             err == null ? AppColors.success : AppColors.accent,
         behavior: SnackBarBehavior.floating,
       ));
+    }
+  }
+
+  /// Pulls recent getUpdates chats and lets the owner pick the right
+  /// Chat ID — avoids the classic "pasted the bot's own id" mistake.
+  Future<void> _fetchChatId() async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await _saveFields()) return;
+    setState(() => _fetching = true);
+    final res = await TelegramSettings.instance.fetchRecentChats();
+    if (!mounted) return;
+    setState(() => _fetching = false);
+    if (res.error != null) {
+      messenger.showSnackBar(SnackBar(
+          content: Text(res.error!),
+          backgroundColor: AppColors.accent,
+          behavior: SnackBarBehavior.floating));
+      return;
+    }
+    if (res.chats.isEmpty) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text(
+              'لم يُعثر على محادثات — أرسل أي رسالة للبوت من حسابك ثم أعد المحاولة'),
+          backgroundColor: AppColors.accent,
+          behavior: SnackBarBehavior.floating));
+      return;
+    }
+    final picked = res.chats.length == 1
+        ? res.chats.first
+        : await showDialog<({int id, String name})>(
+            context: context,
+            builder: (ctx) => SimpleDialog(
+                  title: const Text('اختر المحادثة'),
+                  children: [
+                    for (final c in res.chats)
+                      SimpleDialogOption(
+                        onPressed: () => Navigator.pop(ctx, c),
+                        child: Text('${c.name} — ${c.id}'),
+                      ),
+                  ],
+                ));
+    if (picked != null) {
+      setState(() => _chat.text = picked.id.toString());
+      messenger.showSnackBar(SnackBar(
+          content: Text('تم تعبئة Chat ID من محادثة ${picked.name}'),
+          backgroundColor: AppColors.success,
+          behavior: SnackBarBehavior.floating));
     }
   }
 
@@ -1316,7 +1396,22 @@ class _TelegramTabState extends State<_TelegramTab> {
           decoration: const InputDecoration(
               labelText: 'Chat ID', hintText: 'مثال: 123456789'),
         ),
-        const SizedBox(height: 14),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            onPressed: _fetching ? null : _fetchChatId,
+            icon: _fetching
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child:
+                        CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.download_outlined, size: 18),
+            label: const Text('جلب Chat ID تلقائياً',
+                style: TextStyle(fontSize: 13)),
+          ),
+        ),
+        const SizedBox(height: 6),
         Row(
           children: [
             Expanded(
