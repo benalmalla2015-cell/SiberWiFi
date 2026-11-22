@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/utils/json_helpers.dart';
+import 'offline_queue.dart';
 
 /// Server-side accounting subscription state returned by
 /// GET /network-owner/accounting/billing/entitlements — same shape
@@ -194,7 +195,7 @@ class AccBillingApi {
     if (j?['success'] == true) {
       return j!['message']?.toString() ?? 'تم تفعيل اشتراكك بنجاح';
     }
-    throw Exception(j?['message']?.toString() ?? 'تعذر إتمام الاشتراك');
+    throw AccApiException(j?['message']?.toString() ?? 'تعذر إتمام الاشتراك');
   }
 
   Future<List<AccPaymentRequest>> paymentRequests() async {
@@ -235,6 +236,6 @@ class AccBillingApi {
     if (j?['success'] == true) {
       return j!['message']?.toString() ?? 'تم إرسال طلب الدفع';
     }
-    throw Exception(j?['message']?.toString() ?? 'تعذر إرسال طلب الدفع');
+    throw AccApiException(j?['message']?.toString() ?? 'تعذر إرسال طلب الدفع');
   }
 }

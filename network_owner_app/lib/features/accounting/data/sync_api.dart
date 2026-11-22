@@ -300,11 +300,11 @@ class SyncApi {
       if (j?['success'] == true) {
         return j!['message']?.toString() ?? 'تمت العملية';
       }
-      throw Exception(j?['message']?.toString() ?? 'تعذر تنفيذ العملية');
+      throw AccApiException(j?['message']?.toString() ?? 'تعذر تنفيذ العملية');
     } on DioException catch (e) {
       final body = e.response?.data;
       final msg = body is Map ? body['message']?.toString() : null;
-      throw Exception(
+      throw AccApiException(
           (msg != null && msg.isNotEmpty)
               ? msg
               : (e.message ?? 'تعذر تنفيذ العملية'));

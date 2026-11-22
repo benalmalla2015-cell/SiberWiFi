@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/utils/json_helpers.dart';
+import 'offline_queue.dart';
 
 /// A discount/reward tier (ACC-10, PLAN §2.4) — one bracket over a
 /// document's qty or amount that earns a configured reward.
@@ -351,9 +352,9 @@ class LoyaltyApi {
       if (j?['success'] == true) {
         return j!['message']?.toString() ?? 'تمت العملية';
       }
-      throw Exception(j?['message']?.toString() ?? 'تعذر تنفيذ العملية');
+      throw AccApiException(j?['message']?.toString() ?? 'تعذر تنفيذ العملية');
     } on DioException catch (e) {
-      throw Exception(e.message ?? 'تعذر تنفيذ العملية');
+      throw AccApiException(e.message ?? 'تعذر تنفيذ العملية');
     }
   }
 }

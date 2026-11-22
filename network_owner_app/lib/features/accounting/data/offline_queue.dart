@@ -148,6 +148,16 @@ class AccOfflineQueue {
   };
 }
 
+/// A user-facing failure whose `toString()` is the Arabic message
+/// itself — screens toast `'$e'` so the raw "Exception: " prefix
+/// would leak into the UI with a plain [Exception].
+class AccApiException implements Exception {
+  const AccApiException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
 /// Shared `{success, message}` unwrapper for accounting write
 /// endpoints — identical to each Api class's `_write`, plus an
 /// optional offline fallback: on connectivity failure the op is
@@ -165,7 +175,7 @@ Future<String> accWriteOrQueue(
     if (j?['success'] == true) {
       return j!['message']?.toString() ?? 'تمت العملية';
     }
-    throw Exception(j?['message']?.toString() ?? 'تعذر تنفيذ العملية');
+    throw AccApiException(j?['message']?.toString() ?? 'تعذر تنفيذ العملية');
   } on DioException catch (e) {
     if (offlineOp != null && isOfflineError(e)) {
       await AccOfflineQueue.enqueue(
@@ -176,7 +186,7 @@ Future<String> accWriteOrQueue(
     }
     final body = e.response?.data;
     final msg = body is Map ? body['message']?.toString() : null;
-    throw Exception(
+    throw AccApiException(
         (msg != null && msg.isNotEmpty)
             ? msg
             : (e.message ?? 'تعذر تنفيذ العملية'));
