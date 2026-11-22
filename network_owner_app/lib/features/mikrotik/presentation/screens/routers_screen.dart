@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../data/router_model.dart';
 import '../providers/mikrotik_provider.dart';
+import '../widgets/subscription_banner.dart';
 
 class RoutersScreen extends ConsumerWidget {
   const RoutersScreen({super.key});
@@ -15,7 +16,16 @@ class RoutersScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: AppColors.white,
-      appBar: AppBar(title: const Text('أجهزة MikroTik')),
+      appBar: AppBar(
+        title: const Text('أجهزة MikroTik'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.workspace_premium_outlined),
+            tooltip: 'الاشتراك والباقات',
+            onPressed: () => context.push('/mikrotik/subscription'),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push('/mikrotik/setup'),
         backgroundColor: AppColors.primary,
@@ -28,13 +38,28 @@ class RoutersScreen extends ConsumerWidget {
         error: (e, _) => Center(child: Text('خطأ: $e')),
         data: (list) {
           if (list.isEmpty) {
-            return _EmptyState(
-                onAdd: () => context.push('/mikrotik/setup'));
+            return Column(
+              children: [
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: SubscriptionBanner(),
+                ),
+                Expanded(
+                  child: _EmptyState(
+                      onAdd: () => context.push('/mikrotik/setup')),
+                ),
+              ],
+            );
           }
           return ListView.builder(
             padding: const EdgeInsets.all(16),
-            itemCount: list.length,
-            itemBuilder: (_, i) => _RouterTile(router: list[i]),
+            itemCount: list.length + 1,
+            itemBuilder: (_, i) => i == 0
+                ? const Padding(
+                    padding: EdgeInsets.only(bottom: 4),
+                    child: SubscriptionBanner(),
+                  )
+                : _RouterTile(router: list[i - 1]),
           );
         },
       ),
