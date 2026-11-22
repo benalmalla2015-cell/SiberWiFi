@@ -226,7 +226,7 @@ class _FiberTopupScreenState extends ConsumerState<FiberTopupScreen> {
                         controller: scroll,
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         itemCount: list.length,
-                        separatorBuilder: (_, __) =>
+                        separatorBuilder: (_, _) =>
                             const Divider(height: 1),
                         itemBuilder: (_, i) => _orderTile(list[i]),
                       );
@@ -359,8 +359,20 @@ class _FiberTopupScreenState extends ConsumerState<FiberTopupScreen> {
                 error: (e, _) => Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Text('تعذر تحميل الباقات: $e',
-                        textAlign: TextAlign.center),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('تعذر تحميل الباقات: $e',
+                            textAlign: TextAlign.center),
+                        const SizedBox(height: 16),
+                        OutlinedButton.icon(
+                          onPressed: () =>
+                              ref.invalidate(fiberServiceProvider),
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('إعادة المحاولة'),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 data: (svc) {

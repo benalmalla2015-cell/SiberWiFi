@@ -237,7 +237,7 @@ class ApiClient {
         data: Map<String, dynamic>.fromEntries(
           data.entries
               .where((e) => e.value != null)
-              .map((e) => MapEntry(e.key, e.value.toString())),
+              .map((e) => MapEntry(e.key, _formValue(e.value))),
         ),
         options: Options(contentType: Headers.formUrlEncodedContentType),
       );
@@ -252,10 +252,17 @@ class ApiClient {
   /// maps to [FormData] so Dio sends the correct Content-Type.
   dynamic _encodeBody(dynamic data) {
     if (data is Map<String, dynamic>) {
-      return FormData.fromMap(data, ListFormat.multiCompatible);
+      return FormData.fromMap(
+        data.map((k, v) => MapEntry(k, v is bool ? _formValue(v) : v)),
+        ListFormat.multiCompatible,
+      );
     }
     return data;
   }
+
+  /// Laravel's `boolean` rule accepts only 1/0/'1'/'0' — raw Dart
+  /// booleans serialize as 'true'/'false' and fail validation with 422.
+  String _formValue(dynamic v) => v is bool ? (v ? '1' : '0') : '$v';
 
   // ── Offline read snapshots ──────────────────────────────────
 

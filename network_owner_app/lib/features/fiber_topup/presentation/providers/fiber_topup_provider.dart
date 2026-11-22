@@ -6,7 +6,9 @@ import '../../data/fiber_topup_models.dart';
 
 /// The fixed-line service (`post` — landline / ADSL / FTTH) from the
 /// server-driven top-up catalog.
-final fiberServiceProvider = FutureProvider<FiberService>((ref) async {
+/// autoDispose: leaving the screen drops the cached AsyncValue so a
+/// re-entry retries instead of replaying a stale error forever.
+final fiberServiceProvider = FutureProvider.autoDispose<FiberService>((ref) async {
   final api = ref.read(apiClientProvider);
   final res = await api.get('/topup/services');
   final services =
@@ -29,7 +31,7 @@ final fiberQuoteProvider = FutureProvider.autoDispose
 });
 
 /// The user's recent top-up orders (history sheet).
-final fiberOrdersProvider = FutureProvider<List<FiberOrder>>((ref) async {
+final fiberOrdersProvider = FutureProvider.autoDispose<List<FiberOrder>>((ref) async {
   final api = ref.read(apiClientProvider);
   final res = await api.get('/topup/orders');
   return toMapList(res.data['data'])
