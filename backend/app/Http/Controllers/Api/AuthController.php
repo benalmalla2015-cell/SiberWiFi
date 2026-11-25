@@ -132,7 +132,12 @@ class AuthController extends Controller
         // One device <-> one account. A bound account only accepts its own
         // device; an unbound (legacy) account binds to its login device —
         // unless that device is already bound to a different account.
-        if ($user->device_id) {
+        // Staging test phones (AUTH_TEST_PHONES env, empty in production)
+        // bypass this check so one test account works on any device.
+        $deviceBypass = in_array($user->phone, config('auth.test_device_bypass_phones', []), true);
+        if ($deviceBypass) {
+            // no-op
+        } elseif ($user->device_id) {
             if ($user->device_id !== (string) $request->device_id) {
                 return response()->json(['success' => false, 'message' => 'هذا الحساب مرتبط بجهاز آخر'], 403);
             }

@@ -59,3 +59,4 @@ testapp/
 - كل هجرة قاعدة بيانات additive فقط (لا تعديل/حذف أعمدة حالية)
 - لا تُرفع أسرار — `.gitignore` يستثني `.env*` و`firebase/*.json` و`firebase-credentials.json`
 - تفاصيل المهام والحالة: `docs/ROADMAP.md`
+- **قبل أي رفع لجوجل بلاي**: `RELEASE_GATE.md` — نقاط حرجة إلزامية الاختبار على راوتر حقيقي v6 ثم v7

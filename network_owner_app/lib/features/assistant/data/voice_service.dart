@@ -80,6 +80,8 @@ class AssistantVoiceService {
       // speak() must span the whole utterance — otherwise the stop button
       // disappears while the voice is still playing.
       await tts.awaitSpeakCompletion(true);
+      // A new reply must cut the old one — speak() queues otherwise.
+      await tts.stop();
       await tts.setSpeechRate(rate);
       await tts.setPitch(pitch);
       _speaking = true;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/assistant_service.dart';
 import '../../data/voice_service.dart';
@@ -93,6 +95,9 @@ class AssistantController extends Notifier<AssistantState> {
   Future<void> send(String text) async {
     final message = text.trim();
     if (message.isEmpty || state.sending || state.recording) return;
+    // A new question means the user moved on — stop the previous reply.
+    unawaited(_voice.stopSpeaking());
+    state = state.copyWith(speaking: false);
     _append(AssistantMessage(text: message, fromUser: true));
     state = state.copyWith(sending: true);
     try {
@@ -118,6 +123,8 @@ class AssistantController extends Notifier<AssistantState> {
     }
     state = state.copyWith(recording: false, sending: true);
     try {
+      unawaited(_voice.stopSpeaking());
+      state = state.copyWith(speaking: false);
       final path = await _voice.stop();
       if (path == null) {
         _append(AssistantMessage(

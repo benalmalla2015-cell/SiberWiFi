@@ -114,4 +114,19 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Staging Test Accounts — Device-Binding Bypass
+    |--------------------------------------------------------------------------
+    |
+    | Comma-separated phone numbers that skip the one-device binding check so
+    | the same test account can log in from any device. Empty by default —
+    | NEVER set this on production.
+    |
+    */
+
+    'test_device_bypass_phones' => array_filter(
+        array_map('trim', explode(',', (string) env('AUTH_TEST_PHONES', '')))
+    ),
+
 ];

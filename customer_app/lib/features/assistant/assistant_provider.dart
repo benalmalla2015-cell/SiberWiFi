@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -96,7 +97,9 @@ class AssistantNotifier extends StateNotifier<AssistantState> {
     Future<AssistantReply> Function() call, {
     bool voice = false,
   }) async {
-    state = state.copyWith(sending: true);
+    // A new question means the user moved on — stop the previous reply.
+    unawaited(_tts.stop());
+    state = state.copyWith(sending: true, speaking: false);
     try {
       final reply = await call();
       final msgs = [...state.messages];

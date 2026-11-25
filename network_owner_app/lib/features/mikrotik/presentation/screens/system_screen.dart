@@ -1338,7 +1338,7 @@ class _TelegramTabState extends State<_TelegramTab> {
     if (res.chats.isEmpty) {
       messenger.showSnackBar(const SnackBar(
           content: Text(
-              'لم يُعثر على محادثات — أرسل أي رسالة للبوت من حسابك ثم أعد المحاولة'),
+              'لم يُعثر على محادثات — افتح بوتك في تيليجرام وأرسل له /start من حسابك ثم أعد المحاولة'),
           backgroundColor: AppColors.accent,
           behavior: SnackBarBehavior.floating));
       return;
@@ -1533,13 +1533,18 @@ class _TelegramTabState extends State<_TelegramTab> {
           icon: Icons.telegram,
           children: const [
             _InfoRow('1', 'أنشئ بوتاً عبر @BotFather وخذ الـ Token'),
-            _InfoRow('2', 'أرسل أي رسالة للبوت ثم جلب Chat ID عبر getUpdates'),
+            _InfoRow('2', 'افتح بوتك في تيليجرام وأرسل له /start ثم اضغط «جلب Chat ID تلقائياً»'),
             _InfoRow('3', 'الصق القيمتين هنا واحفظ'),
           ],
         ),
         const SizedBox(height: 14),
         TextField(
           controller: _token,
+          // Tokens mix digits + latin + ':' — in an RTL field the bot id
+          // visually jumps to the end and looks corrupted. Force LTR so
+          // it always renders exactly as BotFather issued it.
+          textDirection: TextDirection.ltr,
+          textAlign: TextAlign.start,
           decoration: const InputDecoration(
               labelText: 'Bot Token',
               hintText: '123456789:ABCdefGHI...'),
@@ -1547,6 +1552,9 @@ class _TelegramTabState extends State<_TelegramTab> {
         const SizedBox(height: 10),
         TextField(
           controller: _chat,
+          textDirection: TextDirection.ltr,
+          textAlign: TextAlign.start,
+          keyboardType: TextInputType.number,
           decoration: const InputDecoration(
               labelText: 'Chat ID', hintText: 'مثال: 123456789'),
         ),
