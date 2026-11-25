@@ -116,7 +116,9 @@ class AssistantService {
     try {
       final res = await _api.post('/ai/chat', data: {
         'message': message,
-        'context': {'app': 'network_owner'},
+        // The backend validates context as a plain string — an object
+        // payload fails 422 and the reply never happens.
+        'context': 'قناة: تطبيق صاحب الشبكة',
       });
       return _parseReply(res.data);
     } on DioException catch (e) {
@@ -194,9 +196,11 @@ class AssistantService {
     }
     final code = e.response?.statusCode ?? 0;
     if (code == 503) return const AssistantDisabledException();
-    if (code == 429) {
-      return 'وصلت للحد اليومي للرسائل — يتجدد العدّاد غداً بإذن الله';
-    }
+    // A 4xx/5xx body usually carries the real reason («جرّب صورة أوضح»,
+    // «وصلت لحد…») — surface it instead of the generic unavailable text.
+    final body = e.response?.data;
+    final msg = body is Map ? body['message']?.toString() : null;
+    if (msg != null && msg.isNotEmpty) return msg;
     return _unavailable;
   }
 }

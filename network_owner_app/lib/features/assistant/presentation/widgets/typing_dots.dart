@@ -40,7 +40,7 @@ class _TypingDotsState extends State<TypingDots>
           children: List.generate(3, (i) {
             return AnimatedBuilder(
               animation: _controller,
-              builder: (_, __) {
+              builder: (_, _) {
                 final phase = (_controller.value + i / 3) % 1.0;
                 final bounce = (phase < 0.5 ? phase * 2 : (1 - phase) * 2);
                 return Container(

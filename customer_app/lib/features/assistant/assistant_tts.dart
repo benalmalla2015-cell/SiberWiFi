@@ -16,6 +16,9 @@ class AssistantTts {
     try {
       final tts = FlutterTts();
       await tts.setLanguage('ar');
+      // Keep speak() awaited for the whole utterance so `speaking` stays
+      // true and the stop button actually works while audio plays.
+      await tts.awaitSpeakCompletion(true);
       await tts.setSpeechRate(0.48);
       await tts.setVolume(1.0);
       tts.setCompletionHandler(() => speaking = false);
@@ -34,13 +37,32 @@ class AssistantTts {
       final tts = _tts;
       if (tts == null) return;
       await tts.stop();
-      await tts.setPitch(persona?.isFemale == true ? 1.18 : 0.85);
-      await tts.setSpeechRate(persona?.isFemale == true ? 0.5 : 0.45);
+      final (pitch, rate) = _voiceFor(persona);
+      await tts.setPitch(pitch);
+      await tts.setSpeechRate(rate);
       speaking = true;
       await tts.speak(text);
     } catch (_) {
       speaking = false;
     }
+  }
+
+  /// Deterministic voice signature per persona — each team member keeps
+  /// their own pitch/rate across visits, so «سارة» never sounds like
+  /// «ياسمين» and no two male personas share a voice.
+  (double pitch, double rate) _voiceFor(AssistantPersona? persona) {
+    var h = 0x811c9dc5;
+    for (final unit in (persona?.name ?? '').codeUnits) {
+      h = (h ^ unit) * 0x01000193 & 0xffffffff;
+    }
+    final t = (h % 1000) / 1000.0; // 0.0–1.0
+    if (persona?.isFemale == true) {
+      return (1.10 + t * 0.20, 0.44 + t * 0.10);
+    }
+    if (persona == null) {
+      return (0.95 + t * 0.10, 0.44 + t * 0.06);
+    }
+    return (0.78 + t * 0.20, 0.40 + t * 0.09);
   }
 
   Future<void> stop() async {

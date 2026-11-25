@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../data/assistant_service.dart';
+import '../../data/voice_service.dart';
 import '../providers/assistant_provider.dart';
 import '../widgets/assistant_composer.dart';
 import '../widgets/message_bubble.dart';
@@ -20,15 +21,33 @@ class AssistantScreen extends ConsumerStatefulWidget {
   ConsumerState<AssistantScreen> createState() => _AssistantScreenState();
 }
 
-class _AssistantScreenState extends ConsumerState<AssistantScreen> {
+class _AssistantScreenState extends ConsumerState<AssistantScreen>
+    with WidgetsBindingObserver {
   final _input = TextEditingController();
   final _scroll = ScrollController();
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    // Voice must not keep playing after the user leaves the screen.
+    ref.read(voiceServiceProvider).stopSpeaking();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Leaving the app (home button, app switcher, power) silences TTS.
+    if (state != AppLifecycleState.resumed) {
+      ref.read(voiceServiceProvider).stopSpeaking();
+    }
   }
 
   void _scrollToEnd() {
@@ -48,7 +67,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
     final enabled = ref.watch(assistantEnabledProvider);
     final state = ref.watch(assistantProvider);
     ref.listen(assistantProvider.select((s) => s.messages.length),
-        (_, __) => _scrollToEnd());
+        (_, _) => _scrollToEnd());
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -75,7 +94,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
         loading: () => const Center(
           child: CircularProgressIndicator(color: AppColors.primary),
         ),
-        error: (_, __) => _UnavailableState(
+        error: (_, _) => _UnavailableState(
           onRetry: () => ref.invalidate(assistantEnabledProvider),
         ),
         data: (isEnabled) => !isEnabled
@@ -84,7 +103,6 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
               )
             : Column(
                 children: [
-                  _RemainingChip(remaining: state.remainingToday),
                   Expanded(
                     child: state.messages.isEmpty
                         ? _EmptyState(persona: state.persona)
@@ -124,26 +142,6 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                   ),
                 ],
               ),
-      ),
-    );
-  }
-}
-
-class _RemainingChip extends StatelessWidget {
-  final int? remaining;
-  const _RemainingChip({required this.remaining});
-
-  @override
-  Widget build(BuildContext context) {
-    if (remaining == null) return const SizedBox.shrink();
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      color: AppColors.inputBg,
-      child: Text(
-        'رسائلك المتبقية اليوم: $remaining',
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 11, color: AppColors.textGray),
       ),
     );
   }

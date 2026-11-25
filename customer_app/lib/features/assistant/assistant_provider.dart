@@ -17,7 +17,6 @@ class AssistantState {
   final List<AssistantMessage> messages;
   final bool sending;
   final AssistantPersona persona;
-  final int? remainingToday;
   final bool? enabled; // null = not checked yet
   final bool speaking;
 
@@ -25,7 +24,6 @@ class AssistantState {
     this.messages = const [],
     this.sending = false,
     this.persona = const AssistantPersona(),
-    this.remainingToday,
     this.enabled,
     this.speaking = false,
   });
@@ -34,7 +32,6 @@ class AssistantState {
     List<AssistantMessage>? messages,
     bool? sending,
     AssistantPersona? persona,
-    int? Function()? remainingToday,
     bool? Function()? enabled,
     bool? speaking,
   }) {
@@ -42,8 +39,6 @@ class AssistantState {
       messages: messages ?? this.messages,
       sending: sending ?? this.sending,
       persona: persona ?? this.persona,
-      remainingToday:
-          remainingToday != null ? remainingToday() : this.remainingToday,
       enabled: enabled != null ? enabled() : this.enabled,
       speaking: speaking ?? this.speaking,
     );
@@ -71,7 +66,6 @@ class AssistantNotifier extends StateNotifier<AssistantState> {
       state = state.copyWith(
         enabled: () => h.enabled,
         persona: h.persona ?? state.persona,
-        remainingToday: () => h.remainingToday,
       );
     } on AssistantUnavailableException {
       state = state.copyWith(enabled: () => true);
@@ -118,7 +112,6 @@ class AssistantNotifier extends StateNotifier<AssistantState> {
         messages: msgs,
         sending: false,
         persona: reply.persona ?? state.persona,
-        remainingToday: () => reply.remainingToday,
       );
       if (_autoSpeak) _speak(reply.reply);
     } on AssistantUnavailableException catch (e) {

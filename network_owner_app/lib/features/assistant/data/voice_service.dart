@@ -66,23 +66,47 @@ class AssistantVoiceService {
 
   // ── Text-to-speech ───────────────────────────────────────────
 
-  /// Speaks [text] in the persona's tone: female personas get a slightly
-  /// higher pitch (PLAN §6). Never throws — a device without Arabic TTS
-  /// simply stays silent.
-  Future<void> speak(String text, {String gender = ''}) async {
+  /// Speaks [text] in the persona's own voice: a stable pitch/rate pair
+  /// derived from [persona] inside its gender band, so «سارة» never
+  /// sounds like «ريم» and «ريان» never like «رامي». Never throws — a
+  /// device without Arabic TTS simply stays silent.
+  Future<void> speak(String text,
+      {String gender = '', String persona = ''}) async {
     if (text.trim().isEmpty) return;
     try {
       final tts = _tts ??= FlutterTts();
+      final (pitch, rate) = _voiceFor(gender: gender, persona: persona);
       await tts.setLanguage('ar');
-      await tts.setSpeechRate(0.45);
-      await tts.setPitch(gender == 'f' ? 1.15 : 0.95);
+      // speak() must span the whole utterance — otherwise the stop button
+      // disappears while the voice is still playing.
+      await tts.awaitSpeakCompletion(true);
+      await tts.setSpeechRate(rate);
+      await tts.setPitch(pitch);
       _speaking = true;
       tts.setCompletionHandler(() => _speaking = false);
+      tts.setCancelHandler(() => _speaking = false);
       tts.setErrorHandler((_) => _speaking = false);
       await tts.speak(text);
     } catch (_) {
       _speaking = false;
     }
+  }
+
+  /// Deterministic voice signature per persona name — same member keeps
+  /// the same voice across visits, different members differ audibly.
+  (double pitch, double rate) _voiceFor(
+      {required String gender, required String persona}) {
+    // FNV-1a 32-bit — cheap stable hash for a name seed.
+    var h = 0x811c9dc5;
+    for (final unit in persona.codeUnits) {
+      h = (h ^ unit) * 0x01000193 & 0xffffffff;
+    }
+    final t = (h % 1000) / 1000.0; // 0.0–1.0
+    return switch (gender) {
+      'f' => (1.10 + t * 0.20, 0.44 + t * 0.10), // female band
+      'm' => (0.78 + t * 0.20, 0.40 + t * 0.09), // male band
+      _ => (0.95 + t * 0.10, 0.44 + t * 0.06),   // neutral band
+    };
   }
 
   Future<void> stopSpeaking() async {

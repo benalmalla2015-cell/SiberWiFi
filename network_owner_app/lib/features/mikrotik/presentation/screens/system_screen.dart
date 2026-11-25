@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../data/feature_keys.dart';
 import '../../data/router_model.dart';
+import '../../data/router_os_service.dart';
 import '../../data/telegram_settings.dart';
 import '../providers/entitlement_provider.dart';
 import '../providers/mikrotik_provider.dart';
@@ -60,7 +61,7 @@ class _Body extends StatelessWidget {
             _UsersTab(router: router),
             _SchedTab(router: router),
             _HotspotPagesTab(router: router),
-            const _TelegramTab(),
+            _TelegramTab(router: router),
           ],
         ),
       ),
@@ -1225,7 +1226,8 @@ class _HotspotPagesTabState extends ConsumerState<_HotspotPagesTab> {
 // ══════════════════════════════════════════════════════════════
 
 class _TelegramTab extends StatefulWidget {
-  const _TelegramTab();
+  final MikrotikRouterConfig router;
+  const _TelegramTab({required this.router});
 
   @override
   State<_TelegramTab> createState() => _TelegramTabState();
@@ -1237,6 +1239,10 @@ class _TelegramTabState extends State<_TelegramTab> {
   bool _loading = true;
   bool _sending = false;
   bool _fetching = false;
+  bool _alertBusy = false;
+
+  /// null = state not checked yet.
+  bool? _alertsOn;
 
   @override
   void initState() {
@@ -1253,6 +1259,7 @@ class _TelegramTabState extends State<_TelegramTab> {
         _loading = false;
       });
     }
+    _refreshAlertState();
   }
 
   /// Validates + persists the fields. Returns true when saved.
@@ -1359,6 +1366,153 @@ class _TelegramTabState extends State<_TelegramTab> {
     }
   }
 
+  // ── Router-side alerts (script + startup scheduler + netwatch) ────
+
+  Future<void> _refreshAlertState() async {
+    try {
+      final on = await runRouterOp(widget.router, (svc) async {
+        final rows = await svc.table('/system/scheduler',
+            proplist: 'name', query: '?name=saiber-tg-boot');
+        return rows.isNotEmpty;
+      });
+      if (mounted) setState(() => _alertsOn = on);
+    } catch (_) {
+      // Unreachable router → leave the state unknown; enable is still
+      // offered (upsert is idempotent).
+    }
+  }
+
+  /// Installs or removes the alert set on this router. All writes are
+  /// name-keyed upserts so re-running never duplicates entries.
+  Future<void> _toggleAlerts() async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await _saveFields()) return;
+    if (!TelegramSettings.instance.configured) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('أدخل Token و Chat ID أولاً'),
+          backgroundColor: AppColors.accent,
+          behavior: SnackBarBehavior.floating));
+      return;
+    }
+    final enabling = _alertsOn != true;
+    setState(() => _alertBusy = true);
+    try {
+      await runRouterOp(widget.router, (svc) async {
+        if (enabling) {
+          await _installAlerts(svc);
+        } else {
+          await _removeAlerts(svc);
+        }
+      });
+      if (mounted) setState(() => _alertsOn = enabling);
+      messenger.showSnackBar(SnackBar(
+          content: Text(enabling
+              ? 'تم تفعيل التنبيهات — سيصلك إشعار عند إعادة التشغيل وانقطاع الإنترنت'
+              : 'تم إيقاف التنبيهات وإزالة السكربتات من الراوتر'),
+          backgroundColor: AppColors.success,
+          behavior: SnackBarBehavior.floating));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+          content: Text('تعذّر الاتصال بالراوتر: $e'),
+          backgroundColor: AppColors.accent,
+          behavior: SnackBarBehavior.floating));
+    } finally {
+      if (mounted) setState(() => _alertBusy = false);
+    }
+  }
+
+  /// One /tool/fetch line that posts a message to the owner's chat.
+  /// Text is percent-encoded so Arabic survives inside the URL.
+  String _tgScript(String msg) {
+    final t = TelegramSettings.instance;
+    final url = 'https://api.telegram.org/bot${t.token}'
+        '/sendMessage?chat_id=${t.chatId}&text=${Uri.encodeComponent(msg)}';
+    return '/tool fetch url="$url" mode=https keep-result=no check-certificate=no;';
+  }
+
+  Future<void> _installAlerts(RouterOsService svc) async {
+    final id = await svc.identity();
+    final scripts = <String, String>{
+      'saiber-tg-boot': _tgScript('🔄 الراوتر «$id» أُعيد تشغيله'),
+      'saiber-tg-netdown': _tgScript('🔴 «$id»: انقطع الاتصال بالإنترنت'),
+      'saiber-tg-netup': _tgScript('🟢 «$id»: عاد الاتصال بالإنترنت'),
+    };
+    for (final e in scripts.entries) {
+      final rows = await svc.table('/system/script',
+          proplist: '.id', query: '?name=${e.key}');
+      if (rows.isEmpty) {
+        await svc.tableAdd('/system/script', {
+          'name': e.key,
+          'source': e.value,
+          'comment': 'saiber-telegram',
+        });
+      } else {
+        await svc.tableSet('/system/script', _rowId(rows.first),
+            {'source': e.value});
+      }
+    }
+
+    // Boot alert — runs once on every startup.
+    await _upsertRow(svc, '/system/scheduler', 'saiber-tg-boot', {
+      'name': 'saiber-tg-boot',
+      'on-event': '/system/script/run saiber-tg-boot',
+      'start-time': 'startup',
+      'comment': 'saiber-telegram',
+    });
+
+    // Internet up/down alert — netwatch pings 8.8.8.8 every minute.
+    final nw = await svc.table('/tool/netwatch',
+        proplist: '.id', query: '?comment=saiber-telegram');
+    final nwAttrs = {
+      'host': '8.8.8.8',
+      'interval': '00:01:00',
+      'timeout': '5',
+      'down-script': '/system/script/run saiber-tg-netdown',
+      'up-script': '/system/script/run saiber-tg-netup',
+      'comment': 'saiber-telegram',
+    };
+    if (nw.isEmpty) {
+      await svc.tableAdd('/tool/netwatch', nwAttrs);
+    } else {
+      await svc.tableSet('/tool/netwatch', _rowId(nw.first), nwAttrs);
+    }
+  }
+
+  Future<void> _removeAlerts(RouterOsService svc) async {
+    await _removeRows(svc, '/tool/netwatch', query: '?comment=saiber-telegram');
+    for (final name in const [
+      'saiber-tg-boot',
+      'saiber-tg-netdown',
+      'saiber-tg-netup'
+    ]) {
+      await _removeRows(svc, '/system/script', query: '?name=$name');
+    }
+    await _removeRows(svc, '/system/scheduler', query: '?name=saiber-tg-boot');
+  }
+
+  Future<void> _upsertRow(RouterOsService svc, String path, String name,
+      Map<String, String> attrs) async {
+    final rows =
+        await svc.table(path, proplist: '.id', query: '?name=$name');
+    if (rows.isEmpty) {
+      await svc.tableAdd(path, attrs);
+    } else {
+      await svc.tableSet(path, _rowId(rows.first), attrs);
+    }
+  }
+
+  Future<void> _removeRows(RouterOsService svc, String path,
+      {required String query}) async {
+    final rows = await svc.table(path, proplist: '.id', query: query);
+    final ids = [
+      for (final r in rows) _rowId(r)
+    ].where((id) => id.isNotEmpty).toList();
+    if (ids.isNotEmpty) await svc.tableRemove(path, ids);
+  }
+
+  String _rowId(Map<String, String> row) =>
+      row['.id'] ?? row['id'] ?? '';
+
   @override
   void dispose() {
     _token.dispose();
@@ -1435,6 +1589,42 @@ class _TelegramTabState extends State<_TelegramTab> {
                 label: Text(_sending ? 'جارٍ...' : 'رسالة تجربة'),
               ),
             ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        _Card(
+          title: 'تنبيهات الراوتر التلقائية',
+          icon: Icons.notifications_active_outlined,
+          children: [
+            const _InfoRow('•', 'إشعار عند إعادة تشغيل الراوتر'),
+            const _InfoRow('•', 'إشعار عند انقطاع الإنترنت وعودته (مراقبة كل دقيقة)'),
+            const _InfoRow('•', 'يعمل حتى لو التطبيق مغلق — الراوتر يرسل مباشرة'),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _alertBusy ? null : _toggleAlerts,
+                icon: _alertBusy
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : Icon(_alertsOn == true
+                        ? Icons.notifications_off_outlined
+                        : Icons.notifications_active_outlined),
+                label: Text(_alertsOn == true
+                    ? 'إيقاف التنبيهات على هذا الراوتر'
+                    : 'تفعيل التنبيهات على هذا الراوتر'),
+              ),
+            ),
+            if (_alertsOn == true)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                  'التنبيهات مفعّلة على هذا الراوتر ✅',
+                  style: TextStyle(color: AppColors.success, fontSize: 12),
+                ),
+              ),
           ],
         ),
       ],

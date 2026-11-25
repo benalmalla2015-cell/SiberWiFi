@@ -14,19 +14,32 @@ class AssistantScreen extends ConsumerStatefulWidget {
   ConsumerState<AssistantScreen> createState() => _AssistantScreenState();
 }
 
-class _AssistantScreenState extends ConsumerState<AssistantScreen> {
+class _AssistantScreenState extends ConsumerState<AssistantScreen>
+    with WidgetsBindingObserver {
   final _scrollCtrl = ScrollController();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     Future.microtask(() => ref.read(assistantProvider.notifier).checkHealth());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    // Voice must not keep playing after the user leaves the screen.
+    ref.read(assistantTtsProvider).stop();
     _scrollCtrl.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Leaving the app (home button, app switcher, power) silences TTS.
+    if (state != AppLifecycleState.resumed) {
+      ref.read(assistantTtsProvider).stop();
+    }
   }
 
   void _scrollToEnd() {
@@ -110,24 +123,8 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
             ),
         ],
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(30),
-          child: Column(
-            children: [
-              if (state.remainingToday != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Text(
-                    'رسائلك المتبقية اليوم: ${state.remainingToday}',
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 11,
-                      color: AppColors.textGray,
-                    ),
-                  ),
-                ),
-              Container(height: 1, color: AppColors.divider),
-            ],
-          ),
+          preferredSize: const Size.fromHeight(1),
+          child: Container(height: 1, color: AppColors.divider),
         ),
       ),
       body: Column(

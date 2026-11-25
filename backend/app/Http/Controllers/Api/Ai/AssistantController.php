@@ -153,6 +153,9 @@ class AssistantController extends Controller
     private function remaining($user): int
     {
         $limit = (int) AppSetting::get('ai.rate_limit_per_day', 50);
+        if ($limit <= 0) {
+            return -1; // unlimited — the apps no longer display a counter
+        }
         $row = AiRateUsage::where('user_id', $user->id)->where('date', today())->first();
         $used = $row ? $row->chat_count + $row->voice_count : 0;
         return max(0, $limit - $used);
@@ -164,7 +167,7 @@ class AssistantController extends Controller
         $row = $this->usageRow($user);
         $row->refresh();
 
-        if ($row->chat_count + $row->voice_count >= $limit) {
+        if ($limit > 0 && $row->chat_count + $row->voice_count >= $limit) {
             return false;
         }
 

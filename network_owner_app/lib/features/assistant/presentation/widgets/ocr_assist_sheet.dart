@@ -34,7 +34,7 @@ class _OcrAssistSheetState extends ConsumerState<OcrAssistSheet> {
 
   Future<void> _pickAndRead(ImageSource source) async {
     final picked = await ImagePicker()
-        .pickImage(source: source, imageQuality: 90, maxWidth: 2000);
+        .pickImage(source: source, imageQuality: 80, maxWidth: 1400);
     if (picked == null) return;
     setState(() {
       _loading = true;

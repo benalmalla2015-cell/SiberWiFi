@@ -36,4 +36,12 @@ return [
     'whisper_model' => env('AI_WHISPER_MODEL', 'whisper-large-v3-turbo'),
     'guard_model'   => env('AI_GUARD_MODEL', 'meta-llama/llama-prompt-guard-2-86m'),
 
+    // Receipt OCR vision chain (OpenRouter free tier) — admin-editable
+    // via the ai.vision_models app_setting JSON, tried in order.
+    'vision_models' => [
+        'nvidia/nemotron-3.5-super-vl:free',
+        'google/gemma-4-31b-it:free',
+        'google/gemma-4-26b-a4b-it:free',
+    ],
+
 ];

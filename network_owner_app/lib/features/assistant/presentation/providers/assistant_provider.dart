@@ -23,7 +23,6 @@ class AssistantMessage {
 class AssistantState {
   final List<AssistantMessage> messages;
   final AssistantPersona persona;
-  final int? remainingToday;
   final bool sending;
   final bool recording;
   final bool speaking;
@@ -31,7 +30,6 @@ class AssistantState {
   const AssistantState({
     this.messages = const [],
     this.persona = AssistantPersona.fallback,
-    this.remainingToday,
     this.sending = false,
     this.recording = false,
     this.speaking = false,
@@ -40,7 +38,6 @@ class AssistantState {
   AssistantState copyWith({
     List<AssistantMessage>? messages,
     AssistantPersona? persona,
-    int? remainingToday,
     bool? sending,
     bool? recording,
     bool? speaking,
@@ -48,7 +45,6 @@ class AssistantState {
       AssistantState(
         messages: messages ?? this.messages,
         persona: persona ?? this.persona,
-        remainingToday: remainingToday ?? this.remainingToday,
         sending: sending ?? this.sending,
         recording: recording ?? this.recording,
         speaking: speaking ?? this.speaking,
@@ -75,20 +71,17 @@ class AssistantController extends Notifier<AssistantState> {
     final persona = reply.persona != null && reply.persona!.name.isNotEmpty
         ? reply.persona!
         : state.persona;
-    state = state.copyWith(
-      persona: persona,
-      remainingToday: reply.remainingToday ?? state.remainingToday,
-    );
+    state = state.copyWith(persona: persona);
     if (reply.reply.isNotEmpty) {
       _append(AssistantMessage(text: reply.reply, fromUser: false));
-      unawaitedSpeak(reply.reply, persona.gender);
+      unawaitedSpeak(reply.reply, persona);
     }
   }
 
-  void unawaitedSpeak(String text, String gender) {
+  void unawaitedSpeak(String text, AssistantPersona persona) {
     state = state.copyWith(speaking: true);
     _voice
-        .speak(text, gender: gender)
+        .speak(text, gender: persona.gender, persona: persona.name)
         .whenComplete(() => state = state.copyWith(speaking: false));
   }
 
