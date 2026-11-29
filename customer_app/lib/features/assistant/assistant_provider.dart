@@ -116,7 +116,7 @@ class AssistantNotifier extends StateNotifier<AssistantState> {
         sending: false,
         persona: reply.persona ?? state.persona,
       );
-      if (_autoSpeak) _speak(reply.reply);
+      if (_autoSpeak) _speak(reply);
     } on AssistantUnavailableException catch (e) {
       _append(AssistantMessage(text: e.message, isUser: false, isError: true));
       state = state.copyWith(sending: false);
@@ -134,9 +134,19 @@ class AssistantNotifier extends StateNotifier<AssistantState> {
     state = state.copyWith(messages: [...state.messages, m]);
   }
 
-  Future<void> _speak(String text) async {
+  /// Speaks the reply — the server's short `spoken` line through the
+  /// Gemini-rendered `audio_url` when present, on-device TTS otherwise.
+  Future<void> _speak(AssistantReply reply) async {
     state = state.copyWith(speaking: true);
-    await _tts.speak(text, persona: state.persona);
+    final spoken = reply.spoken != null && reply.spoken!.isNotEmpty
+        ? reply.spoken!
+        : reply.reply;
+    Future<void> deviceTts() => _tts.speak(spoken, persona: state.persona);
+    if (reply.audioUrl != null && reply.audioUrl!.isNotEmpty) {
+      await _tts.speakUrl(reply.audioUrl!, fallback: deviceTts);
+    } else {
+      await deviceTts();
+    }
     state = state.copyWith(speaking: false);
   }
 

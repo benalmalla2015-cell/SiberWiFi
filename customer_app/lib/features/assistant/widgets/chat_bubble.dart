@@ -3,12 +3,21 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 import '../assistant_models.dart';
 import 'persona_avatar.dart';
+import 'voice_pulse.dart';
 
 class ChatBubble extends StatelessWidget {
   final AssistantMessage message;
   final AssistantPersona persona;
+  final bool speaking;
+  final VoidCallback? onStopSpeaking;
 
-  const ChatBubble({super.key, required this.message, required this.persona});
+  const ChatBubble({
+    super.key,
+    required this.message,
+    required this.persona,
+    this.speaking = false,
+    this.onStopSpeaking,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -143,17 +152,22 @@ class ChatBubble extends StatelessWidget {
                           ),
                         ),
                       ),
-                    Text(
-                      message.text,
-                      style: TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 14,
-                        height: 1.55,
-                        color: message.isError
-                            ? AppColors.textDark
-                            : Colors.white,
-                      ),
-                    ),
+                    speaking && !message.isError
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: VoicePulse(onTap: onStopSpeaking),
+                          )
+                        : Text(
+                            message.text,
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 14,
+                              height: 1.55,
+                              color: message.isError
+                                  ? AppColors.textDark
+                                  : Colors.white,
+                            ),
+                          ),
                   ],
                 ),
               ),

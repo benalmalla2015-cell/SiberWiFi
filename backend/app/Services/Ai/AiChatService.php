@@ -42,6 +42,7 @@ class AiChatService
         if (!$this->guard->isSafe($message)) {
             return [
                 'reply' => 'عذراً، لا أستطيع الرد على هذا الطلب. هل أساعدك في شيء آخر يخص خدمات سايبر؟',
+                'spoken' => 'عذراً، لا أستطيع الرد على هذا الطلب.',
                 'model' => 'guard',
                 'persona' => $persona,
             ];
@@ -73,13 +74,15 @@ class AiChatService
                         continue;
                     }
 
-                    $reply = trim((string) data_get($res->json(), 'choices.0.message.content', ''));
-                    if ($reply === '') {
+                    $raw = trim((string) data_get($res->json(), 'choices.0.message.content', ''));
+                    if ($raw === '') {
                         continue;
                     }
 
+                    ['reply' => $reply, 'spoken' => $spoken] = $this->splitReply($raw);
+
                     $this->log($user, $persona, $message, $reply, $candidate['id'], $res->json('usage'));
-                    return ['reply' => $reply, 'model' => $candidate['id'], 'persona' => $persona];
+                    return ['reply' => $reply, 'spoken' => $spoken, 'model' => $candidate['id'], 'persona' => $persona];
                 } catch (\Throwable $e) {
                     $lastError = "{$endpoint}:{$candidate['id']} → {$e->getMessage()}";
                 }
@@ -138,9 +141,46 @@ class AiChatService
                 'style'      => $p['style'] ?? 'ودود ومختصر',
                 'gender'     => $p['gender'] ?? 'm',
                 'avatar_key' => $p['avatar_key'] ?? strtolower(preg_replace('/\s+/', '-', $p['name'])),
+                'voice'      => $p['voice'] ?? null,
             ] : null,
             $list
         )));
+    }
+
+    /** Gemini TTS voice for a persona — user-approved voices only. */
+    public function voiceFor(array $persona): string
+    {
+        $approved = ['Charon', 'Leda', 'Sulafat', 'Algenib'];
+        if (isset($persona['voice']) && in_array($persona['voice'], $approved, true)) {
+            return $persona['voice'];
+        }
+
+        // Deterministic variety: same persona keeps the same voice every day.
+        $pool = ($persona['gender'] ?? 'm') === 'f' ? ['Leda', 'Sulafat'] : ['Charon', 'Algenib'];
+
+        return $pool[crc32((string) ($persona['name'] ?? '')) % count($pool)];
+    }
+
+    /**
+     * The model is asked for {"reply","spoken"} JSON — reply is the full
+     * on-screen answer, spoken is a short (1-2 sentence) line for TTS.
+     * Falls back gracefully when the model returns plain text.
+     */
+    private function splitReply(string $raw): array
+    {
+        $json = preg_replace('/^```(?:json)?\s*|\s*```$/s', '', $raw);
+        $decoded = json_decode($json, true);
+
+        if (is_array($decoded) && isset($decoded['reply']) && is_string($decoded['reply'])) {
+            return [
+                'reply'  => trim($decoded['reply']),
+                'spoken' => isset($decoded['spoken']) && is_string($decoded['spoken']) && trim($decoded['spoken']) !== ''
+                    ? trim($decoded['spoken'])
+                    : trim($decoded['reply']),
+            ];
+        }
+
+        return ['reply' => $raw, 'spoken' => $raw];
     }
 
     private function systemPrompt($user, array $persona, ?string $context): string
@@ -150,7 +190,10 @@ class AiChatService
             $base = 'أنت موظف دعم في منصة «سايبر WiFi» اليمنية — منصة إنترنت لاسلكي تعمل '
                 . 'عبر أصحاب الشبكات المحليين: كروت، محافظ رقمية، باقات، وتطبيقات '
                 . '(تطبيق عميل وتطبيق صاحب شبكة). أجب بالعربية بإيجاز ودقة، بروح ودودة '
-                . 'مهنية. إن لم تعرف شيئاً عن تفاصيل حساب المستخدم فلا تخترع بيانات — '
+                . 'مهنية. أجب مباشرة بلا أسئلة توضيحية غير لازمة — إن سُئلت عن الأسعار '
+                . 'أو الباقات اذكر ما تعرفه فوراً أو وجّه للقسم المناسب بجملة واحدة '
+                . '(مثال: «أسعار الباقات تجدها في قسم مايكروتك — اضغط لعرضها»). '
+                . 'إن لم تعرف شيئاً عن تفاصيل حساب المستخدم فلا تخترع بيانات — '
                 . 'وجّهه لقسم التطبيق المناسب أو للدعم البشري.';
         }
 
@@ -161,7 +204,12 @@ class AiChatService
         $identity = "اسمك «{$persona['name']}» ودورك «{$persona['role']}» في فريق سايبر. "
             . "أسلوبك: {$persona['style']}. قدّم نفسك باسمك عند أول تحية.";
 
-        return implode("\n", array_filter([$base, $audience, $identity, $context]));
+        $format = 'أجب بصيغة JSON فقط بدون أي نص آخر أو markdown: '
+            . '{"reply":"الرد الكامل الذي يُعرض كنص على الشاشة",'
+            . '"spoken":"ملخص شفهي قصير جداً — جملة أو جملتان بأسلوبك الطبيعي تُنطق '
+            . 'صوتياً وتلخّص الجواب؛ اذكر اسمك فيها فقط عند التحية الأولى"}';
+
+        return implode("\n", array_filter([$base, $audience, $identity, $format, $context]));
     }
 
     private function models(): array

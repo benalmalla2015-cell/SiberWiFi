@@ -76,15 +76,23 @@ class AssistantController extends Notifier<AssistantState> {
     state = state.copyWith(persona: persona);
     if (reply.reply.isNotEmpty) {
       _append(AssistantMessage(text: reply.reply, fromUser: false));
-      unawaitedSpeak(reply.reply, persona);
+      unawaitedSpeak(reply, persona);
     }
   }
 
-  void unawaitedSpeak(String text, AssistantPersona persona) {
+  /// Speaks the reply — the server's short `spoken` line through the
+  /// Gemini-rendered `audio_url` when present, on-device TTS otherwise.
+  void unawaitedSpeak(AssistantReply reply, AssistantPersona persona) {
     state = state.copyWith(speaking: true);
-    _voice
-        .speak(text, gender: persona.gender, persona: persona.name)
-        .whenComplete(() => state = state.copyWith(speaking: false));
+    final spoken = reply.spoken != null && reply.spoken!.isNotEmpty
+        ? reply.spoken!
+        : reply.reply;
+    Future<void> deviceTts() =>
+        _voice.speak(spoken, gender: persona.gender, persona: persona.name);
+    final future = reply.audioUrl != null && reply.audioUrl!.isNotEmpty
+        ? _voice.speakUrl(reply.audioUrl!, fallback: deviceTts)
+        : deviceTts();
+    future.whenComplete(() => state = state.copyWith(speaking: false));
   }
 
   Future<void> stopSpeaking() async {

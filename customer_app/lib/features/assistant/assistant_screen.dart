@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
+import 'assistant_models.dart';
 import 'assistant_provider.dart';
 import 'widgets/chat_bubble.dart';
 import 'widgets/chat_input_bar.dart';
@@ -146,6 +147,13 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen>
     );
   }
 
+  int _lastAssistantIndex(List<AssistantMessage> messages) {
+    for (var i = messages.length - 1; i >= 0; i--) {
+      if (!messages[i].isUser && !messages[i].isError) return i;
+    }
+    return -1;
+  }
+
   Widget _messageList(AssistantState state) {
     return ListView.builder(
       controller: _scrollCtrl,
@@ -155,7 +163,17 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen>
         if (i == state.messages.length) {
           return TypingDotsBubble(persona: state.persona);
         }
-        return ChatBubble(message: state.messages[i], persona: state.persona);
+        // While the assistant speaks, its latest bubble shows the brand
+        // pulse instead of the text (Siri-style voice indicator).
+        final isSpeakingBubble = state.speaking &&
+            i == _lastAssistantIndex(state.messages);
+        return ChatBubble(
+          message: state.messages[i],
+          persona: state.persona,
+          speaking: isSpeakingBubble,
+          onStopSpeaking: () =>
+              ref.read(assistantProvider.notifier).stopSpeaking(),
+        );
       },
     );
   }

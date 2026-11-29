@@ -50,6 +50,27 @@ class AiKeyProvider
         return $this->groqKeys() !== [] || $this->openrouterKeys() !== [];
     }
 
+    public function ttsKey(): ?string
+    {
+        $raw = AppSetting::get("ai.tts_key_{$this->channel}")
+            ?: config("ai.tts.key_{$this->channel}");
+
+        $key = $this->decode($raw);
+
+        return is_string($key) && $key !== '' ? $key : null;
+    }
+
+    /** ElevenLabs fallback key — shared pool for both app channels. */
+    public function elKey(): ?string
+    {
+        $raw = AppSetting::get('ai.tts_el_key')
+            ?: config('ai.tts.el_key');
+
+        $key = $this->decode($raw);
+
+        return is_string($key) && $key !== '' ? $key : null;
+    }
+
     /** @return list<string> */
     private function list(string $settingKey, string $envFallback): array
     {

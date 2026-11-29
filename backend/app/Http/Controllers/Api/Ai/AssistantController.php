@@ -9,6 +9,7 @@ use App\Services\Ai\AiChatService;
 use App\Services\Ai\AiKeyProvider;
 use App\Services\Ai\AiUnavailableException;
 use App\Services\Ai\PromptGuard;
+use App\Services\Ai\TtsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -85,9 +86,13 @@ class AssistantController extends Controller
             ], 503);
         }
 
+        $spoken = $result['spoken'] ?? $result['reply'];
+
         return response()->json([
             'success' => true,
             'reply'   => $result['reply'],
+            'spoken'  => $spoken,
+            'audio_url' => $this->speak($chat, $keys, $spoken, $result['persona']),
             'model'   => $result['model'],
             'persona' => $result['persona'],
             'remaining_today' => $this->remaining($user),
@@ -130,14 +135,28 @@ class AssistantController extends Controller
             ], 503);
         }
 
+        $spoken = $result['spoken'] ?? $result['reply'];
+
         return response()->json([
             'success'    => true,
             'transcript' => $transcript,
             'reply'      => $result['reply'],
+            'spoken'     => $spoken,
+            'audio_url'  => $this->speak($chat, $keys, $spoken, $result['persona']),
             'model'      => $result['model'],
             'persona'    => $result['persona'],
             'remaining_today' => $this->remaining($user),
         ]);
+    }
+
+    /** Short spoken reply → Gemini TTS wav URL (null when disabled/failed). */
+    private function speak(AiChatService $chat, AiKeyProvider $keys, string $spoken, array $persona): ?string
+    {
+        if (!$this->flag('ai.tts.enabled')) {
+            return null;
+        }
+
+        return (new TtsService($keys))->speak($spoken, $chat->voiceFor($persona));
     }
 
     private function flag(string $key): bool

@@ -80,6 +80,7 @@ dependencies:
   printing: ^5.14.3
   record: ^6.2.1
   flutter_tts: ^4.2.5
+  audioplayers: ^6.4.0
 
 dev_dependencies:
   flutter_test:

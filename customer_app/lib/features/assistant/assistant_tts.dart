@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 import 'assistant_models.dart';
@@ -7,8 +10,37 @@ import 'assistant_models.dart';
 /// without an Arabic voice simply stays silent.
 class AssistantTts {
   FlutterTts? _tts;
+  AudioPlayer? _player;
+  Completer<void>? _playDone;
   bool _initialized = false;
   bool speaking = false;
+
+  /// Plays the server-rendered voice clip (Gemini TTS WAV URL). Falls back
+  /// to [fallback] (on-device TTS) when the stream can't play — never throws.
+  Future<void> speakUrl(String url, {Future<void> Function()? fallback}) async {
+    if (url.trim().isEmpty) {
+      await fallback?.call();
+      return;
+    }
+    try {
+      final player = _player ??= AudioPlayer();
+      await player.stop();
+      final done = Completer<void>();
+      _playDone = done;
+      final sub = player.onPlayerComplete.listen((_) {
+        if (!done.isCompleted) done.complete();
+      });
+      speaking = true;
+      await player.play(UrlSource(url));
+      await done.future;
+      await sub.cancel();
+    } catch (_) {
+      await fallback?.call();
+    } finally {
+      _playDone = null;
+      speaking = false;
+    }
+  }
 
   Future<void> _ensure() async {
     if (_initialized) return;
@@ -66,6 +98,10 @@ class AssistantTts {
   }
 
   Future<void> stop() async {
+    if (!(_playDone?.isCompleted ?? true)) _playDone?.complete();
+    try {
+      await _player?.stop();
+    } catch (_) {}
     try {
       await _tts?.stop();
     } catch (_) {}

@@ -49,6 +49,8 @@ class AssistantMessage {
 
 class AssistantReply {
   final String reply;
+  final String? spoken;
+  final String? audioUrl;
   final String? model;
   final String? transcript;
   final AssistantPersona? persona;
@@ -56,6 +58,8 @@ class AssistantReply {
 
   const AssistantReply({
     required this.reply,
+    this.spoken,
+    this.audioUrl,
     this.model,
     this.transcript,
     this.persona,
@@ -91,6 +95,8 @@ class AssistantReply {
         : data;
     return AssistantReply(
       reply: inner['reply']?.toString() ?? '',
+      spoken: inner['spoken']?.toString(),
+      audioUrl: inner['audio_url']?.toString(),
       model: inner['model']?.toString(),
       transcript: transcript ?? inner['transcript']?.toString(),
       persona: AssistantPersona.tryParse(inner['persona'] ?? data['persona']),

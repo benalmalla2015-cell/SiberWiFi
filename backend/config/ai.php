@@ -36,6 +36,21 @@ return [
     'whisper_model' => env('AI_WHISPER_MODEL', 'whisper-large-v3-turbo'),
     'guard_model'   => env('AI_GUARD_MODEL', 'meta-llama/llama-prompt-guard-2-86m'),
 
+    // Spoken replies — Google Gemini TTS (natural Arabic voices).
+    // Gated by the ai.tts.enabled app_setting; keys per app channel.
+    'tts' => [
+        'base_url'  => 'https://generativelanguage.googleapis.com/v1beta/models',
+        'model'     => env('AI_TTS_MODEL', 'gemini-2.5-flash-preview-tts'),
+        'timeout'   => 30,
+        // Spoken text is trimmed to this many chars to protect quota —
+        // the model is prompted to keep `spoken` to 1-2 short sentences.
+        'max_chars' => 800,
+        'key_customer' => env('AI_TTS_KEY_CUSTOMER', ''),
+        'key_owner'    => env('AI_TTS_KEY_OWNER', ''),
+        // ElevenLabs fallback when Gemini quota/key is exhausted.
+        'el_key'       => env('AI_TTS_EL_KEY', ''),
+    ],
+
     // Receipt OCR vision chain (OpenRouter free tier) — admin-editable
     // via the ai.vision_models app_setting JSON, tried in order.
     'vision_models' => [

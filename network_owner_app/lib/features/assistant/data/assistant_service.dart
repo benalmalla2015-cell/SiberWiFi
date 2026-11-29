@@ -42,6 +42,8 @@ class AssistantPersona {
 /// ([transcript] carries what Whisper heard the owner say).
 class AssistantReply {
   final String reply;
+  final String? spoken;
+  final String? audioUrl;
   final String? transcript;
   final String? model;
   final int? remainingToday;
@@ -49,6 +51,8 @@ class AssistantReply {
 
   const AssistantReply({
     required this.reply,
+    this.spoken,
+    this.audioUrl,
     this.transcript,
     this.model,
     this.remainingToday,
@@ -179,6 +183,8 @@ class AssistantService {
         : null;
     return AssistantReply(
       reply: map['reply']?.toString() ?? '',
+      spoken: map['spoken']?.toString(),
+      audioUrl: map['audio_url']?.toString(),
       transcript: map['transcript']?.toString(),
       model: map['model']?.toString(),
       remainingToday: remaining is num

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:path_provider/path_provider.dart';
@@ -14,6 +15,8 @@ final voiceServiceProvider = Provider<AssistantVoiceService>(
 class AssistantVoiceService {
   final AudioRecorder _recorder = AudioRecorder();
   FlutterTts? _tts;
+  AudioPlayer? _player;
+  Completer<void>? _playDone;
   bool _recording = false;
   bool _speaking = false;
   String? _currentPath;
@@ -66,6 +69,36 @@ class AssistantVoiceService {
 
   // ── Text-to-speech ───────────────────────────────────────────
 
+  // ── Cloud voice (Gemini TTS via backend) ───────────────────────
+
+  /// Plays the server-rendered voice clip (WAV URL). Falls back to
+  /// [fallback] (usually on-device TTS) when the stream can't play —
+  /// never throws.
+  Future<void> speakUrl(String url, {Future<void> Function()? fallback}) async {
+    if (url.trim().isEmpty) {
+      await fallback?.call();
+      return;
+    }
+    try {
+      final player = _player ??= AudioPlayer();
+      await player.stop();
+      final done = Completer<void>();
+      _playDone = done;
+      final sub = player.onPlayerComplete.listen((_) {
+        if (!done.isCompleted) done.complete();
+      });
+      _speaking = true;
+      await player.play(UrlSource(url));
+      await done.future;
+      await sub.cancel();
+    } catch (_) {
+      await fallback?.call();
+    } finally {
+      _playDone = null;
+      _speaking = false;
+    }
+  }
+
   /// Speaks [text] in the persona's own voice: a stable pitch/rate pair
   /// derived from [persona] inside its gender band, so «سارة» never
   /// sounds like «ريم» and «ريان» never like «رامي». Never throws — a
@@ -112,6 +145,10 @@ class AssistantVoiceService {
   }
 
   Future<void> stopSpeaking() async {
+    if (!(_playDone?.isCompleted ?? true)) _playDone?.complete();
+    try {
+      await _player?.stop();
+    } catch (_) {}
     try {
       await _tts?.stop();
     } catch (_) {}
@@ -120,6 +157,9 @@ class AssistantVoiceService {
 
   void dispose() {
     _recorder.dispose();
+    try {
+      _player?.dispose();
+    } catch (_) {}
     try {
       _tts?.stop();
     } catch (_) {}

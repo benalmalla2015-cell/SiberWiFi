@@ -3,6 +3,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../data/assistant_service.dart';
 import '../providers/assistant_provider.dart';
 import 'persona_header.dart';
+import 'voice_pulse.dart';
 
 /// Assistant bubbles are navy (carrying the persona's name), user bubbles
 /// are light gray — per the PLAN §7 design spec. Error replies render as a
@@ -10,25 +11,43 @@ import 'persona_header.dart';
 class AssistantMessageBubble extends StatelessWidget {
   final AssistantMessage message;
   final AssistantPersona persona;
+  final bool speaking;
+  final VoidCallback? onStopSpeaking;
 
   const AssistantMessageBubble({
     super.key,
     required this.message,
     required this.persona,
+    this.speaking = false,
+    this.onStopSpeaking,
   });
 
   @override
   Widget build(BuildContext context) {
     if (message.isError) return _ErrorBubble(text: message.text);
-    return message.fromUser ? _UserBubble(text: message.text) : _AiBubble(message: message, persona: persona);
+    return message.fromUser
+        ? _UserBubble(text: message.text)
+        : _AiBubble(
+            message: message,
+            persona: persona,
+            speaking: speaking,
+            onStopSpeaking: onStopSpeaking,
+          );
   }
 }
 
 class _AiBubble extends StatelessWidget {
   final AssistantMessage message;
   final AssistantPersona persona;
+  final bool speaking;
+  final VoidCallback? onStopSpeaking;
 
-  const _AiBubble({required this.message, required this.persona});
+  const _AiBubble({
+    required this.message,
+    required this.persona,
+    this.speaking = false,
+    this.onStopSpeaking,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -68,11 +87,20 @@ class _AiBubble extends StatelessWidget {
                         ),
                       ),
                     ),
-                  Text(
-                    message.text,
-                    textDirection: TextDirection.rtl,
-                    style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.5),
-                  ),
+                  speaking
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: VoicePulse(
+                            personaName: '',
+                            onTap: onStopSpeaking,
+                          ),
+                        )
+                      : Text(
+                          message.text,
+                          textDirection: TextDirection.rtl,
+                          style: const TextStyle(
+                              color: Colors.white, fontSize: 14, height: 1.5),
+                        ),
                   const SizedBox(height: 4),
                   Align(
                     alignment: Alignment.centerLeft,

@@ -115,9 +115,18 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen>
                               if (i == state.messages.length) {
                                 return const TypingDots();
                               }
+                              // While the assistant speaks, its latest
+                              // bubble shows the brand pulse instead of
+                              // the text (Siri-style voice indicator).
+                              final isSpeakingBubble = state.speaking &&
+                                  i == _lastAssistantIndex(state.messages);
                               return AssistantMessageBubble(
                                 message: state.messages[i],
                                 persona: state.persona,
+                                speaking: isSpeakingBubble,
+                                onStopSpeaking: () => ref
+                                    .read(assistantProvider.notifier)
+                                    .stopSpeaking(),
                               );
                             },
                           ),
@@ -145,6 +154,13 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen>
       ),
     );
   }
+}
+
+int _lastAssistantIndex(List<AssistantMessage> messages) {
+  for (var i = messages.length - 1; i >= 0; i--) {
+    if (!messages[i].fromUser && !messages[i].isError) return i;
+  }
+  return -1;
 }
 
 class _EmptyState extends StatelessWidget {
