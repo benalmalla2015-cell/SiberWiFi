@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/cache/hive_service.dart';
@@ -137,6 +139,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
               ],
             ),
+            const SizedBox(height: 16),
+            const _ShareAppCard(),
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
@@ -425,12 +429,23 @@ class _PayoutDetailsDialogState extends ConsumerState<_PayoutDetailsDialog> {
                         labelText: 'الاسم الرباعي *',
                       ),
                       validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
+                        final parts = (value ?? '')
+                            .trim()
+                            .split(RegExp(r'\s+'))
+                            .where((w) => w.isNotEmpty)
+                            .toList();
+                        if (parts.isEmpty) {
                           return 'أدخل الاسم الرباعي';
                         }
-                        final nameCount = value.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
-                        if (nameCount < 4) {
+                        if (parts.length < 4) {
                           return 'يجب إدخال الاسم الرباعي على الأقل (4 أسماء)';
+                        }
+                        // Letters only, min 2 chars per part — rejects
+                        // «4 4 4 4» digits and «m h u j» single letters.
+                        final lettersOnly =
+                            RegExp(r'^\p{L}{2,}$', unicode: true);
+                        if (parts.any((p) => !lettersOnly.hasMatch(p))) {
+                          return 'الاسم يجب أن يكون حروفاً فقط — كل اسم حرفان على الأقل';
                         }
                         return null;
                       },
@@ -531,10 +546,20 @@ class _EditProfileDialogState extends ConsumerState<_EditProfileDialog> {
                   controller: _nameController,
                   decoration: const InputDecoration(labelText: 'الاسم'),
                   validator: (value) {
-                    final v = value?.trim() ?? '';
-                    if (v.isEmpty) return 'أدخل الاسم';
-                    if (v.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length < 4) {
+                    final parts = (value ?? '')
+                        .trim()
+                        .split(RegExp(r'\s+'))
+                        .where((w) => w.isNotEmpty)
+                        .toList();
+                    if (parts.isEmpty) return 'أدخل الاسم';
+                    if (parts.length < 4) {
                       return 'يجب إدخال الاسم الرباعي على الأقل';
+                    }
+                    // Letters only, min 2 chars per part — rejects «4 4 4 4»
+                    // digits and «m h u j» single letters alike.
+                    final lettersOnly = RegExp(r'^\p{L}{2,}$', unicode: true);
+                    if (parts.any((p) => !lettersOnly.hasMatch(p))) {
+                      return 'الاسم يجب أن يكون حروفاً فقط — كل اسم حرفان على الأقل';
                     }
                     return null;
                   },
@@ -1014,6 +1039,235 @@ class _ProfileTile extends StatelessWidget {
           : null,
       trailing: item.trailing,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    );
+  }
+}
+
+class _ShareAppCard extends StatelessWidget {
+  const _ShareAppCard();
+
+  static const _storeUrl =
+      'https://play.google.com/store/apps/details?id=com.saiberwifi.network_owner_app';
+  static const _whatsAppUrl =
+      'https://api.whatsapp.com/send/?phone=967778747744&text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D9%8B%D8%8C+%D8%A3%D8%B1%D9%8A%D8%AF+%D8%A7%D9%84%D8%A7%D8%B3%D8%AA%D9%81%D8%B3%D8%A7%D8%B1+%D8%B9%D9%86+%D8%AA%D8%B7%D8%A8%D9%8A%D9%82+%D8%B3%D8%A7%D9%8A%D8%A8%D8%B1+WiFi&type=phone_number&app_absent=0';
+  static const _whatsAppChannelUrl =
+      'https://whatsapp.com/channel/0029VbDV4AnHFxP81AqTLI3G';
+  static const _facebookUrl =
+      'https://www.facebook.com/profile.php?id=61592582674101';
+  static const _websiteUrl = 'https://saiberwifi.net/';
+
+  Future<void> _openLink(String url) async {
+    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  }
+
+  void _copyLink(BuildContext context) {
+    Clipboard.setData(const ClipboardData(text: _storeUrl));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('تم نسخ رابط التطبيق'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [AppColors.primaryDark, AppColors.primary],
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.25),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: const Icon(
+                  Icons.share_rounded,
+                  color: Colors.white,
+                  size: 21,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'شارك التطبيق مع أصدقائك',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'ساعد الآخرين على إدارة شبكاتهم مع سايبر WiFi',
+                      style: TextStyle(fontSize: 11, color: Colors.white70),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: Material(
+                  color: AppColors.accent,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    onTap: () => Share.share(
+                      'حمل تطبيق سايبر WiFi - إدارة الشبكات الآن:\n$_storeUrl',
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.ios_share_rounded,
+                            color: Colors.white,
+                            size: 18,
+                          ),
+                          SizedBox(width: 8),
+                          Text(
+                            'مشاركة رابط التطبيق',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Material(
+                color: Colors.white.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  onTap: () => _copyLink(context),
+                  borderRadius: BorderRadius.circular(12),
+                  child: const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Icon(
+                      Icons.copy_rounded,
+                      color: Colors.white,
+                      size: 18,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              _SocialBtn(
+                icon: Icons.chat_rounded,
+                label: 'واتساب',
+                color: const Color(0xFF25D366),
+                onTap: () => _openLink(_whatsAppUrl),
+              ),
+              _SocialBtn(
+                icon: Icons.campaign_rounded,
+                label: 'قناة واتساب',
+                color: const Color(0xFF128C7E),
+                onTap: () => _openLink(_whatsAppChannelUrl),
+              ),
+              _SocialBtn(
+                icon: Icons.facebook,
+                label: 'فيسبوك',
+                color: const Color(0xFF1877F2),
+                onTap: () => _openLink(_facebookUrl),
+              ),
+              _SocialBtn(
+                icon: Icons.language_rounded,
+                label: 'الموقع',
+                color: AppColors.lightBlue,
+                onTap: () => _openLink(_websiteUrl),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SocialBtn extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _SocialBtn({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Column(
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.15),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Icon(icon, color: color, size: 22),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 10,
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

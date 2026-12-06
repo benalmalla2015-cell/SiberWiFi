@@ -7,6 +7,21 @@ import '../../../../core/theme/app_theme.dart';
 import '../../data/fiber_topup_models.dart';
 import '../providers/fiber_topup_provider.dart';
 
+/// Turns an API/socket failure into a clear Arabic message — never shows the
+/// raw exception (long English stack text confuses users).
+String _friendlyError(Object e, {String fallback = 'تعذر التحميل'}) {
+  final s = e.toString();
+  final offline = s.contains('SocketException') ||
+      s.contains('Failed host lookup') ||
+      s.contains('Network is unreachable') ||
+      s.contains('Connection refused') ||
+      s.contains('timed out') ||
+      s.contains('connectionError') ||
+      s.contains('Connection error');
+  if (offline) return 'لا يوجد اتصال بالإنترنت — تحقق من الشبكة ثم أعد المحاولة';
+  return '$fallback — حاول مرة أخرى';
+}
+
 class FiberTopupScreen extends ConsumerStatefulWidget {
   const FiberTopupScreen({super.key});
 
@@ -101,7 +116,7 @@ class _FiberTopupScreenState extends ConsumerState<FiberTopupScreen> {
                     ),
                     error: (e, _) => Padding(
                       padding: const EdgeInsets.all(8),
-                      child: Text('تعذر جلب المعاينة: $e',
+                      child: Text(_friendlyError(e, fallback: 'تعذر جلب المعاينة'),
                           textAlign: TextAlign.center,
                           style: const TextStyle(color: Colors.red)),
                     ),
@@ -213,7 +228,7 @@ class _FiberTopupScreenState extends ConsumerState<FiberTopupScreen> {
               child: ref.watch(fiberOrdersProvider).when(
                     loading: () =>
                         const Center(child: CircularProgressIndicator()),
-                    error: (e, _) => Center(child: Text('تعذر التحميل: $e')),
+                    error: (e, _) => Center(child: Text(_friendlyError(e))),
                     data: (orders) {
                       final list = orders
                           .where((o) => o.target.isNotEmpty)
@@ -353,59 +368,71 @@ class _FiberTopupScreenState extends ConsumerState<FiberTopupScreen> {
       ),
       body: Stack(
         children: [
-          ref.watch(fiberServiceProvider).when(
-                loading: () =>
-                    const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text('تعذر تحميل الباقات: $e',
-                            textAlign: TextAlign.center),
-                        const SizedBox(height: 16),
-                        OutlinedButton.icon(
-                          onPressed: () =>
-                              ref.invalidate(fiberServiceProvider),
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('إعادة المحاولة'),
-                        ),
-                      ],
+          // The form (number field + type tabs) always renders — only the
+          // packages area swaps between loading / error / data, so an
+          // offline user still sees the real screen like before.
+          ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              _numField(),
+              const SizedBox(height: 14),
+              _typeSwitcher(),
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(_typeHints[_type] ?? '',
+                    style: TextStyle(
+                        fontSize: 12, color: Colors.grey[600])),
+              ),
+              ref.watch(fiberServiceProvider).when(
+                    loading: () => const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 48),
+                      child: Center(child: CircularProgressIndicator()),
                     ),
-                  ),
-                ),
-                data: (svc) {
-                  final groups = svc.groupedByType(_type);
-                  return ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      _numField(),
-                      const SizedBox(height: 14),
-                      _typeSwitcher(),
-                      const SizedBox(height: 6),
-                      Padding(
-                        padding:
-                            const EdgeInsets.symmetric(vertical: 8),
-                        child: Text(_typeHints[_type] ?? '',
-                            style: TextStyle(
-                                fontSize: 12, color: Colors.grey[600])),
+                    error: (e, _) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.cloud_off_outlined,
+                              size: 40, color: Colors.grey[400]),
+                          const SizedBox(height: 10),
+                          Text(
+                              _friendlyError(e,
+                                  fallback: 'تعذر تحميل الباقات'),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: Colors.grey[700])),
+                          const SizedBox(height: 14),
+                          OutlinedButton.icon(
+                            onPressed: () =>
+                                ref.invalidate(fiberServiceProvider),
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('إعادة المحاولة'),
+                          ),
+                        ],
                       ),
-                      if (groups.isEmpty)
-                        const Padding(
+                    ),
+                    data: (svc) {
+                      final groups = svc.groupedByType(_type);
+                      if (groups.isEmpty) {
+                        return const Padding(
                           padding: EdgeInsets.all(32),
                           child: Center(
                               child: Text(
                                   'لا توجد باقات متاحة لهذا النوع')),
-                        )
-                      else
-                        for (final entry in groups.entries)
-                          _groupCard(svc, entry.key, entry.value),
-                      const SizedBox(height: 24),
-                    ],
-                  );
-                },
-              ),
+                        );
+                      }
+                      return Column(
+                        children: [
+                          for (final entry in groups.entries)
+                            _groupCard(svc, entry.key, entry.value),
+                        ],
+                      );
+                    },
+                  ),
+              const SizedBox(height: 24),
+            ],
+          ),
           if (_paying)
             Container(
               color: Colors.black26,

@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../config/app_config.dart';
 
 final apiClientProvider = Provider<ApiClient>((ref) => ApiClient());
@@ -34,6 +36,9 @@ class ApiClient {
     '/auth/logout',
   ];
 
+  /// Snapshots bigger than this are not kept (e.g. file downloads).
+  static const _offlineCacheMaxBytes = 512 * 1024;
+
   ApiClient() {
     _dio = Dio(BaseOptions(
       baseUrl: AppConfig.baseUrl,
@@ -60,7 +65,29 @@ class ApiClient {
 
         handler.next(options);
       },
-      onError: (error, handler) {
+      onResponse: (response, handler) async {
+        if (_isOfflineCacheable(response.requestOptions)) {
+          await _storeSnapshot(response.requestOptions, response.data);
+        }
+        handler.next(response);
+      },
+      onError: (error, handler) async {
+        // Connectivity failure (no response at all) on a cacheable
+        // read → replay the last snapshot instead of erroring out.
+        if (error.response == null &&
+            _isOfflineCacheable(error.requestOptions)) {
+          final snapshot = await _readSnapshot(error.requestOptions);
+          if (snapshot != null) {
+            error.requestOptions.extra['from_cache'] = true;
+            return handler.resolve(
+              Response(
+                requestOptions: error.requestOptions,
+                data: snapshot,
+                statusCode: 200,
+              ),
+            );
+          }
+        }
         if (error.response != null) {
           final data = error.response!.data;
           if (error.response!.statusCode == 403 &&
@@ -148,4 +175,50 @@ class ApiClient {
   Future<void> clearToken() => _storage.delete(key: AppConfig.tokenKey);
 
   Future<String?> getToken() => _storage.read(key: AppConfig.tokenKey);
+
+  // ── Offline read snapshots ──────────────────────────────────
+
+  /// Every GET is snapshot-able — read screens keep rendering offline
+  /// (services catalog, networks, transactions, invoices). Fresh
+  /// responses overwrite their own snapshot, so it self-heals the
+  /// moment connectivity is back.
+  bool _isOfflineCacheable(RequestOptions o) => o.method == 'GET';
+
+  /// FNV-1a — String.hashCode is salted per isolate and changes every
+  /// app launch, so it must never go into a persisted key.
+  int _stableHash(String s) {
+    var h = 0x811c9dc5;
+    for (final u in s.codeUnits) {
+      h = (h ^ u) * 0x01000193 & 0xffffffff;
+    }
+    return h;
+  }
+
+  /// The key binds the snapshot to both the request URI and the token's
+  /// tail, so switching accounts never leaks another tenant's data.
+  String _snapshotKey(RequestOptions o) {
+    final token = o.headers['Authorization']?.toString() ?? '';
+    final tail = token.length > 10 ? token.substring(token.length - 10) : token;
+    return 'apc:${_stableHash(tail)}:${_stableHash(o.uri.toString())}';
+  }
+
+  Future<void> _storeSnapshot(RequestOptions o, dynamic data) async {
+    try {
+      final encoded = jsonEncode({'d': data});
+      if (encoded.length > _offlineCacheMaxBytes) return;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_snapshotKey(o), encoded);
+    } catch (_) {}
+  }
+
+  Future<dynamic> _readSnapshot(RequestOptions o) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_snapshotKey(o));
+      if (raw == null) return null;
+      return (jsonDecode(raw) as Map<String, dynamic>)['d'];
+    } catch (_) {
+      return null;
+    }
+  }
 }

@@ -97,7 +97,9 @@ class AssistantNotifier extends StateNotifier<AssistantState> {
     Future<AssistantReply> Function() call, {
     bool voice = false,
   }) async {
-    // A new question means the user moved on — stop the previous reply.
+    // A new question means the user moved on — stop the previous reply
+    // and unsilence (they're back at the screen).
+    _suppressSpeak = false;
     unawaited(_tts.stop());
     state = state.copyWith(sending: true, speaking: false);
     try {
@@ -116,7 +118,7 @@ class AssistantNotifier extends StateNotifier<AssistantState> {
         sending: false,
         persona: reply.persona ?? state.persona,
       );
-      if (_autoSpeak) _speak(reply);
+      if (_autoSpeak && !_suppressSpeak) unawaited(_speak(reply));
     } on AssistantUnavailableException catch (e) {
       _append(AssistantMessage(text: e.message, isUser: false, isError: true));
       state = state.copyWith(sending: false);
@@ -141,7 +143,11 @@ class AssistantNotifier extends StateNotifier<AssistantState> {
     final spoken = reply.spoken != null && reply.spoken!.isNotEmpty
         ? reply.spoken!
         : reply.reply;
-    Future<void> deviceTts() => _tts.speak(spoken, persona: state.persona);
+    Future<void> deviceTts() {
+      // Suppressed (user left the screen) — never start a fresh utterance.
+      if (_suppressSpeak) return Future.value();
+      return _tts.speak(spoken, persona: state.persona);
+    }
     if (reply.audioUrl != null && reply.audioUrl!.isNotEmpty) {
       await _tts.speakUrl(reply.audioUrl!, fallback: deviceTts);
     } else {
@@ -151,9 +157,21 @@ class AssistantNotifier extends StateNotifier<AssistantState> {
   }
 
   Future<void> stopSpeaking() async {
+    _suppressSpeak = true;
     await _tts.stop();
     state = state.copyWith(speaking: false);
   }
+
+  /// Called when the assistant screen becomes visible — re-arms speech
+  /// after a previous leave suppressed it.
+  void unsilence() {
+    _suppressSpeak = false;
+  }
+
+  /// Set when the user leaves the assistant screen — a reply that lands
+  /// afterwards must NOT start speaking into an empty room. Cleared on
+  /// screen entry and the next time the user sends a question.
+  bool _suppressSpeak = false;
 }
 
 final assistantProvider =

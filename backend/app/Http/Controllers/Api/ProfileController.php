@@ -15,8 +15,18 @@ class ProfileController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'name' => ['sometimes', 'required', 'string', 'max:255', function ($attribute, $value, $fail) {
-                if (count(preg_split('/\s+/u', trim($value), -1, PREG_SPLIT_NO_EMPTY)) < 4) {
+                $parts = preg_split('/\s+/u', trim($value), -1, PREG_SPLIT_NO_EMPTY);
+                if (count($parts) < 4) {
                     $fail('يجب إدخال الاسم الرباعي على الأقل');
+                    return;
+                }
+                // Letters only, min 2 chars per part — rejects «4 4 4 4»
+                // digits and «m h u j» single letters alike.
+                foreach ($parts as $part) {
+                    if (!preg_match('/^\p{L}{2,}$/u', $part)) {
+                        $fail('الاسم يجب أن يكون حروفاً فقط — كل اسم حرفان على الأقل');
+                        return;
+                    }
                 }
             }],
             'email' => 'nullable|email|max:255|unique:users,email,' . $request->user()->id,

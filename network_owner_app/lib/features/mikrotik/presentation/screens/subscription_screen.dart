@@ -61,9 +61,34 @@ class SubscriptionScreen extends ConsumerWidget {
         },
         child: data.when(
           loading: () => const LoadingState(),
-          error: (e, _) => ErrorRetry(
-            message: 'تعذّر تحميل بيانات الاشتراك',
-            onRetry: () => ref.invalidate(_subscriptionDataProvider),
+          // Offline keeps the real screen shape — status card degrades to
+          // its "server unreachable" state and the plans area shows retry.
+          error: (e, _) => ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(16),
+            children: [
+              const _StatusCard(state: null),
+              const SizedBox(height: 20),
+              const _SectionTitle('الباقات المتاحة'),
+              const SizedBox(height: 40),
+              const Icon(Icons.cloud_off_outlined,
+                  size: 48, color: AppColors.textLight),
+              const SizedBox(height: 12),
+              const Text(
+                'تعذّر تحميل بيانات الاشتراك — تحقق من اتصالك بالإنترنت',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.textGray),
+              ),
+              const SizedBox(height: 16),
+              Center(
+                child: OutlinedButton.icon(
+                  onPressed: () =>
+                      ref.invalidate(_subscriptionDataProvider),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('إعادة المحاولة'),
+                ),
+              ),
+            ],
           ),
           data: (d) => ListView(
             padding: const EdgeInsets.all(16),

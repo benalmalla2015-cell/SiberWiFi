@@ -178,7 +178,23 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     TextFormField(
                       controller: _nameCt,
                       decoration: const InputDecoration(labelText: 'الاسم الكامل *', prefixIcon: Icon(Icons.person_outline_rounded)),
-                      validator: (v) => (v == null || v.trim().split(RegExp(r'\s+')).where((part) => part.isNotEmpty).length < 4) ? 'يجب إدخال الاسم الرباعي على الأقل' : null,
+                      validator: (v) {
+                        final parts = (v ?? '')
+                            .trim()
+                            .split(RegExp(r'\s+'))
+                            .where((p) => p.isNotEmpty)
+                            .toList();
+                        if (parts.length < 4) {
+                          return 'يجب إدخال الاسم الرباعي على الأقل';
+                        }
+                        // Letters only, min 2 chars per part — rejects
+                        // «4 4 4 4» digits and «m h u j» single letters.
+                        final lettersOnly = RegExp(r'^\p{L}{2,}$', unicode: true);
+                        if (parts.any((p) => !lettersOnly.hasMatch(p))) {
+                          return 'الاسم يجب أن يكون حروفاً فقط — كل اسم حرفان على الأقل';
+                        }
+                        return null;
+                      },
                     ),
                     const SizedBox(height: 12),
                     TextFormField(

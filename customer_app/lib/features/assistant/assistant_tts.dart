@@ -14,6 +14,11 @@ class AssistantTts {
   Completer<void>? _playDone;
   bool _initialized = false;
   bool speaking = false;
+  // Generation counter — incremented by stop(). Any playback that resolves
+  // *after* a stop (e.g. UrlSource still buffering when the user left the
+  // screen) checks the counter and kills itself instead of starting a
+  // ghost playback.
+  int _gen = 0;
 
   /// Plays the server-rendered voice clip (Gemini TTS WAV URL). Falls back
   /// to [fallback] (on-device TTS) when the stream can't play — never throws.
@@ -22,9 +27,11 @@ class AssistantTts {
       await fallback?.call();
       return;
     }
+    final gen = _gen;
     try {
       final player = _player ??= AudioPlayer();
       await player.stop();
+      if (gen != _gen) return;
       final done = Completer<void>();
       _playDone = done;
       final sub = player.onPlayerComplete.listen((_) {
@@ -32,9 +39,22 @@ class AssistantTts {
       });
       speaking = true;
       await player.play(UrlSource(url));
+      if (gen != _gen) {
+        // A stop landed while play() was resolving — the clip must not
+        // start now that the caller already moved on.
+        try {
+          await player.stop();
+        } catch (_) {}
+        await sub.cancel();
+        return;
+      }
       await done.future;
       await sub.cancel();
     } catch (_) {
+      // A stop() that landed mid-flight bumps the generation — falling
+      // back to device TTS here would resurrect audio after the user
+      // already left the screen.
+      if (gen != _gen) return;
       await fallback?.call();
     } finally {
       _playDone = null;
@@ -64,11 +84,13 @@ class AssistantTts {
 
   Future<void> speak(String text, {AssistantPersona? persona}) async {
     if (text.trim().isEmpty) return;
+    final gen = _gen;
     try {
       await _ensure();
       final tts = _tts;
       if (tts == null) return;
       await tts.stop();
+      if (gen != _gen) return;
       final (pitch, rate) = _voiceFor(persona);
       await tts.setPitch(pitch);
       await tts.setSpeechRate(rate);
@@ -98,6 +120,7 @@ class AssistantTts {
   }
 
   Future<void> stop() async {
+    _gen++;
     if (!(_playDone?.isCompleted ?? true)) _playDone?.complete();
     try {
       await _player?.stop();

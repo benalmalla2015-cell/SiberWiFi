@@ -25,18 +25,28 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen>
     with WidgetsBindingObserver {
   final _input = TextEditingController();
   final _scroll = ScrollController();
+  // Captured while ref is still valid — `ref.read` throws inside
+  // dispose(), which silently skipped the voice-stop call and let
+  // playback keep running after leaving the screen.
+  late final AssistantController _controller;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _controller = ref.read(assistantProvider.notifier);
+    // Entering the screen re-arms speech — a prior leave may have
+    // suppressed it.
+    Future.microtask(_controller.unsilence);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    // Voice must not keep playing after the user leaves the screen.
-    ref.read(voiceServiceProvider).stopSpeaking();
+    // Voice must not keep playing after the user leaves the screen — and a
+    // late reply must not start speaking into an empty room.
+    debugPrint('[SaiberVoice] dispose -> stopSpeaking');
+    _controller.stopSpeaking();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -44,9 +54,13 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Leaving the app (home button, app switcher, power) silences TTS.
-    if (state != AppLifecycleState.resumed) {
-      ref.read(voiceServiceProvider).stopSpeaking();
+    // Only a real backgrounding silences TTS — `inactive` fires on
+    // transient events (mic permission dialog, focus loss) and must not
+    // kill an in-progress reply.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      ref.read(assistantProvider.notifier).stopSpeaking();
     }
   }
 

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/accounting/providers/acc_providers.dart';
+import '../../features/accounting/providers/warmup_provider.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/notifications/presentation/screens/notifications_screen.dart';
 import '../theme/app_theme.dart';
@@ -32,8 +33,23 @@ class MainScaffold extends ConsumerWidget {
     return 0;
   }
 
+  /// Back button goes up one level (or to Home) instead of exiting the app.
+  /// All in-shell navigation uses context.go, so the route stack stays flat —
+  /// without this, every back press kills the app.
+  String get _parentRoute {
+    final i = location.lastIndexOf('/');
+    if (i <= 0) return '/';
+    return location.substring(0, i);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Warms every read endpoint's offline snapshot in the background —
+    // accounting, MikroTik, subscription and top-up screens then render
+    // from cache without a prior visit while connected. Watching keeps
+    // it alive; it re-fires when connectivity returns.
+    ref.watch(apiWarmupProvider);
+
     final unreadCount = ref
             .watch(notificationsProvider)
             .valueOrNull
@@ -41,7 +57,13 @@ class MainScaffold extends ConsumerWidget {
                 (n) => !(n['is_read'] == true || n['read_at'] != null))
             .length ??
         0;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    return PopScope(
+      canPop: location == '/' || context.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        context.go(_parentRoute);
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark.copyWith(
         statusBarColor: Colors.transparent,
         systemNavigationBarColor: Colors.white,
@@ -101,6 +123,7 @@ class MainScaffold extends ConsumerWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }

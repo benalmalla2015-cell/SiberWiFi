@@ -29,9 +29,12 @@ use App\Http\Controllers\Api\NetworkOwner\NetworkOwnerMikrotikPageController;
 use Illuminate\Support\Facades\Route;
 
 // ─── Public routes ────────────────────────────────────────────────
-Route::post('/auth/register',              [AuthController::class, 'register']);
-Route::post('/auth/register-network-owner', [AuthController::class, 'registerNetworkOwner']);
-Route::post('/auth/login',                   [AuthController::class, 'login']);
+Route::post('/auth/register',              [AuthController::class, 'register'])
+    ->middleware('throttle:20,1');
+Route::post('/auth/register-network-owner', [AuthController::class, 'registerNetworkOwner'])
+    ->middleware('throttle:20,1');
+Route::post('/auth/login',                   [AuthController::class, 'login'])
+    ->middleware('throttle:15,1');
 
 // Public lookups
 Route::get('/maintenance-mode/{app}',               [MaintenanceModeController::class, 'status'])->middleware('throttle:60,1');

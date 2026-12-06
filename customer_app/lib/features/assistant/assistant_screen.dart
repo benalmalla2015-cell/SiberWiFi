@@ -23,23 +23,34 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    Future.microtask(() => ref.read(assistantProvider.notifier).checkHealth());
+    // Entering the screen re-arms speech — a prior leave may have
+    // suppressed it.
+    Future.microtask(() {
+      final n = ref.read(assistantProvider.notifier);
+      n.unsilence();
+      n.checkHealth();
+    });
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    // Voice must not keep playing after the user leaves the screen.
-    ref.read(assistantTtsProvider).stop();
+    // Voice must not keep playing after the user leaves the screen — and a
+    // late reply must not start speaking into an empty room.
+    ref.read(assistantProvider.notifier).stopSpeaking();
     _scrollCtrl.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Leaving the app (home button, app switcher, power) silences TTS.
-    if (state != AppLifecycleState.resumed) {
-      ref.read(assistantTtsProvider).stop();
+    // Only a real backgrounding silences TTS — `inactive` fires on
+    // transient events (mic permission dialog, focus loss) and must not
+    // kill an in-progress reply.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      ref.read(assistantProvider.notifier).stopSpeaking();
     }
   }
 

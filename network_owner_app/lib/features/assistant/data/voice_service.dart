@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:path_provider/path_provider.dart';
@@ -20,6 +21,11 @@ class AssistantVoiceService {
   bool _recording = false;
   bool _speaking = false;
   String? _currentPath;
+  // Generation counter — incremented by stopSpeaking(). Any playback that
+  // resolves *after* a stop (e.g. UrlSource still buffering when the user
+  // left the screen) checks the counter and kills itself instead of
+  // starting a ghost playback.
+  int _gen = 0;
 
   bool get isRecording => _recording;
   bool get isSpeaking => _speaking;
@@ -79,9 +85,11 @@ class AssistantVoiceService {
       await fallback?.call();
       return;
     }
+    final gen = _gen;
     try {
       final player = _player ??= AudioPlayer();
       await player.stop();
+      if (gen != _gen) return;
       final done = Completer<void>();
       _playDone = done;
       final sub = player.onPlayerComplete.listen((_) {
@@ -89,9 +97,23 @@ class AssistantVoiceService {
       });
       _speaking = true;
       await player.play(UrlSource(url));
+      debugPrint('[SaiberVoice] play resolved gen=$gen cur=$_gen');
+      if (gen != _gen) {
+        // A stop landed while play() was resolving — the clip must not
+        // start now that the caller already moved on.
+        try {
+          await player.stop();
+        } catch (_) {}
+        await sub.cancel();
+        return;
+      }
       await done.future;
       await sub.cancel();
     } catch (_) {
+      // A stop() that landed mid-flight bumps the generation — falling
+      // back to device TTS here would resurrect audio after the user
+      // already left the screen.
+      if (gen != _gen) return;
       await fallback?.call();
     } finally {
       _playDone = null;
@@ -106,6 +128,7 @@ class AssistantVoiceService {
   Future<void> speak(String text,
       {String gender = '', String persona = ''}) async {
     if (text.trim().isEmpty) return;
+    final gen = _gen;
     try {
       final tts = _tts ??= FlutterTts();
       final (pitch, rate) = _voiceFor(gender: gender, persona: persona);
@@ -115,6 +138,7 @@ class AssistantVoiceService {
       await tts.awaitSpeakCompletion(true);
       // A new reply must cut the old one — speak() queues otherwise.
       await tts.stop();
+      if (gen != _gen) return;
       await tts.setSpeechRate(rate);
       await tts.setPitch(pitch);
       _speaking = true;
@@ -145,6 +169,8 @@ class AssistantVoiceService {
   }
 
   Future<void> stopSpeaking() async {
+    _gen++;
+    debugPrint('[SaiberVoice] voice.stopSpeaking gen=$_gen speaking=$_speaking');
     if (!(_playDone?.isCompleted ?? true)) _playDone?.complete();
     try {
       await _player?.stop();

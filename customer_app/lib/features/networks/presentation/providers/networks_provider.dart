@@ -156,17 +156,34 @@ final networkCardsProvider = FutureProvider.family<List<Map<String, dynamic>>, i
   ref,
   networkId,
 ) async {
-  final api = ref.read(apiClientProvider);
-  final res = await api.get('/networks/$networkId/categories');
-  return toMapList(res.data['data'] ?? []);
+  final cacheKey = 'cards_$networkId';
+  final cached = HiveService.networksBox.get(cacheKey);
+  try {
+    final api = ref.read(apiClientProvider);
+    final res = await api.get('/networks/$networkId/categories');
+    final list = toMapList(res.data['data'] ?? []);
+    await HiveService.networksBox.put(cacheKey, list);
+    return list;
+  } catch (_) {
+    if (cached != null) return toMapList(cached);
+    rethrow;
+  }
 });
 
 final favoriteNetworksProvider = FutureProvider<List<Map<String, dynamic>>>((
   ref,
 ) async {
-  final api = ref.read(apiClientProvider);
-  final res = await api.get('/favorites');
-  return toMapList(res.data['data'] ?? []);
+  final cached = HiveService.networksBox.get('favorites');
+  try {
+    final api = ref.read(apiClientProvider);
+    final res = await api.get('/favorites');
+    final list = toMapList(res.data['data'] ?? []);
+    await HiveService.networksBox.put('favorites', list);
+    return list;
+  } catch (_) {
+    if (cached != null) return toMapList(cached);
+    rethrow;
+  }
 });
 
 Future<bool> toggleNetworkFavorite(WidgetRef ref, int networkId) async {

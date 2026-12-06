@@ -2,27 +2,50 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/api/api_client.dart';
+import '../../../../core/cache/hive_service.dart';
 import '../../../../core/utils/json_helpers.dart';
 import '../../../wallet/presentation/providers/wallet_provider.dart';
 import '../../data/topup_models.dart';
 
-/// List of enabled top-up services (server-driven catalog).
+/// List of enabled top-up services (server-driven catalog). Cached so the
+/// bills screen renders offline with the last synced list — same pattern
+/// as networks/transactions.
 final topupServicesProvider = FutureProvider<List<TopupService>>((ref) async {
-  final api = ref.read(apiClientProvider);
-  final res = await api.get('/topup/services');
-  return toMapList(res.data['data'] ?? [])
-      .map((j) => TopupService.fromJson(j))
-      .toList();
+  final cached = HiveService.transactionsBox.get('topup_services');
+  try {
+    final api = ref.read(apiClientProvider);
+    final res = await api.get('/topup/services');
+    final list = toMapList(res.data['data'] ?? []);
+    await HiveService.transactionsBox.put('topup_services', list);
+    return list.map((j) => TopupService.fromJson(j)).toList();
+  } catch (_) {
+    if (cached != null) {
+      return toMapList(cached)
+          .map((j) => TopupService.fromJson(j))
+          .toList();
+    }
+    rethrow;
+  }
 });
 
-/// Order history.
+/// Order history — cached for offline viewing like purchase invoices.
 final topupOrdersProvider =
     FutureProvider<List<TopupOrder>>((ref) async {
-  final api = ref.read(apiClientProvider);
-  final res = await api.get('/topup/orders');
-  return toMapList(res.data['data'] ?? [])
-      .map((j) => TopupOrder.fromJson(j))
-      .toList();
+  final cached = HiveService.transactionsBox.get('topup_orders');
+  try {
+    final api = ref.read(apiClientProvider);
+    final res = await api.get('/topup/orders');
+    final list = toMapList(res.data['data'] ?? []);
+    await HiveService.transactionsBox.put('topup_orders', list);
+    return list.map((j) => TopupOrder.fromJson(j)).toList();
+  } catch (_) {
+    if (cached != null) {
+      return toMapList(cached)
+          .map((j) => TopupOrder.fromJson(j))
+          .toList();
+    }
+    rethrow;
+  }
 });
 
 /// Number/subscriber look-up (free provider query).

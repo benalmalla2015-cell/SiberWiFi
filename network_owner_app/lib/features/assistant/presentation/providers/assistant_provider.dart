@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/assistant_service.dart';
 import '../../data/voice_service.dart';
@@ -62,6 +63,11 @@ class AssistantController extends Notifier<AssistantState> {
   AssistantService get _service => ref.read(assistantServiceProvider);
   AssistantVoiceService get _voice => ref.read(voiceServiceProvider);
 
+  /// Set when the user leaves the assistant screen — a reply that lands
+  /// afterwards must NOT start speaking into an empty room. Cleared the
+  /// next time the user actually sends a question.
+  bool _suppressSpeak = false;
+
   @override
   AssistantState build() => const AssistantState();
 
@@ -83,12 +89,16 @@ class AssistantController extends Notifier<AssistantState> {
   /// Speaks the reply — the server's short `spoken` line through the
   /// Gemini-rendered `audio_url` when present, on-device TTS otherwise.
   void unawaitedSpeak(AssistantReply reply, AssistantPersona persona) {
+    if (_suppressSpeak) return;
     state = state.copyWith(speaking: true);
     final spoken = reply.spoken != null && reply.spoken!.isNotEmpty
         ? reply.spoken!
         : reply.reply;
-    Future<void> deviceTts() =>
-        _voice.speak(spoken, gender: persona.gender, persona: persona.name);
+    Future<void> deviceTts() {
+      // Suppressed (user left the screen) — never start a fresh utterance.
+      if (_suppressSpeak) return Future.value();
+      return _voice.speak(spoken, gender: persona.gender, persona: persona.name);
+    }
     final future = reply.audioUrl != null && reply.audioUrl!.isNotEmpty
         ? _voice.speakUrl(reply.audioUrl!, fallback: deviceTts)
         : deviceTts();
@@ -96,13 +106,23 @@ class AssistantController extends Notifier<AssistantState> {
   }
 
   Future<void> stopSpeaking() async {
+    debugPrint('[SaiberVoice] provider.stopSpeaking speaking=${state.speaking} sending=${state.sending}');
+    _suppressSpeak = true;
     await _voice.stopSpeaking();
     state = state.copyWith(speaking: false);
+  }
+
+  /// Called when the assistant screen becomes visible — re-arms speech
+  /// after a previous leave suppressed it.
+  void unsilence() {
+    _suppressSpeak = false;
   }
 
   Future<void> send(String text) async {
     final message = text.trim();
     if (message.isEmpty || state.sending || state.recording) return;
+    // Asking again means the user is back at the screen — unsilence.
+    _suppressSpeak = false;
     // A new question means the user moved on — stop the previous reply.
     unawaited(_voice.stopSpeaking());
     state = state.copyWith(speaking: false);
@@ -131,6 +151,8 @@ class AssistantController extends Notifier<AssistantState> {
     }
     state = state.copyWith(recording: false, sending: true);
     try {
+      // Sending a voice question means the user is at the screen — unsilence.
+      _suppressSpeak = false;
       unawaited(_voice.stopSpeaking());
       state = state.copyWith(speaking: false);
       final path = await _voice.stop();

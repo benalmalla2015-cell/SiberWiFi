@@ -35,9 +35,24 @@ class MainScaffold extends ConsumerWidget {
     }
   }
 
+  /// Back button goes up one level (or to Home) instead of exiting the app.
+  /// All in-shell navigation uses context.go, so the route stack stays flat —
+  /// without this, every back press kills the app.
+  String get _parentRoute {
+    final i = location.lastIndexOf('/');
+    if (i <= 0) return '/';
+    return location.substring(0, i);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Scaffold(
+    return PopScope(
+      canPop: location == '/' || context.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        context.go(_parentRoute);
+      },
+      child: Scaffold(
       backgroundColor: Colors.white,
       // Support tickets screen has its own extended FAB — avoid overlap.
       floatingActionButton:
@@ -72,6 +87,7 @@ class MainScaffold extends ConsumerWidget {
             _navItem(icon: Icons.person_outline_rounded, activeIcon: Icons.person_rounded, label: 'حسابي', index: 3),
           ],
         ),
+      ),
       ),
     );
   }

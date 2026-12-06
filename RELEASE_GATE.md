@@ -31,3 +31,34 @@
 - [ ] ترقية الجهاز لـ **v7** — إعادة اختبار كل المهام
 - [ ] نجاح الاتصال الحقيقي = شرط الرفع؛ فشله = لا رفع مهما كان
 - [ ] تنبيه المستخدم صراحةً بأي نقطة حرجة غير مختبرة قبل الرفع
+- [ ] **نسخة احتياطية من إعدادات راوتر MikroTik** قبل الاختبار الحقيقي (`/export` + System Backup)
+
+## أوامر بناء الإصدار الإنتاجي (AAB)
+
+يجب بناء الإصدار الإنتاجي **مع تعتيم الشفرة** — هذا يشوّش كل رموز Dart/Kotlin فيحصل مستخرِج الـ AAB على أسماء مشوّهة بدل الدوال الحقيقية:
+
+```bash
+flutter build appbundle --release --obfuscate --split-debug-info=./build/app/symbols
+```
+
+احتفظ بمجلد `symbols/` في مكان آمن — تحتاجه فقط لفك تشفير تقارير الأعطال (crash stack traces) لاحقاً.
+
+## طبقات الحماية المطبقة على التطبيقين
+
+| الطبقة | الموقع | ما تحميه |
+|---|---|---|
+| R8 minify + shrinkResources | `android/app/build.gradle.kts` | تقليص وإعادة تسمية الكود في الـ release |
+| ProGuard rules | `android/app/proguard-rules.pro` | حماية إضافية لنقاط الدخول |
+| `SecurityGuard` | `android/app/src/main/kotlin/.../SecurityGuard.kt` | يقتل التطبيق فوراً لو أُعيد توقيعه (reskin) أو وُسم debuggable أو وصّل debugger |
+| `network_security_config.xml` | `android/app/src/main/res/xml/` | يمنع التقاط API عبر شهادات MITM (mitmproxy/HttpCanary/Packet Capture) |
+| `allowBackup=false` + `fullBackupContent=false` | `AndroidManifest.xml` | يمنع استخراج بيانات التطبيق عبر `adb backup` |
+| `usesCleartextTraffic=false` | `AndroidManifest.xml` | يمنع أي اتصال HTTP غير مشفّر |
+| Auth rate limiting | `backend/routes/api.php` | 15/20 محاولة بالدقيقة على login/register — ضد التخمين |
+| AI routes محمية | `backend/routes/ai.php` | Sanctum token + `throttle:ai` (20/دقيقة لكل مستخدم) + بوابة active |
+
+### ملاحظات أمان مهمة (واقعية)
+
+- **لا يمكن منع استخراج الـ APK نفسه** — أي جهاز يثبّت التطبيق يمكن سحب الـ APK منه. لكن الذي يُستخرج مُشفّر: رموز R8 مشوّهة + Dart مُعتّم + شهادة مفحوصة عند الإقلاع → نسخة معاد توقيعها تموت فوراً.
+- **بصمة Play App Signing**: عند أول رفع AAB، جوجل تعيد التوقيع بمفتاحها المُدار — `SecurityGuard` يقبلها لأن التثبيت يكون عبر `com.android.vending`. بعد الرفع الأول، خذ SHA-256 من Play Console (Setup → App integrity) وأضفه لقائمة `TRUSTED_CERT_SHA256` لتشديد أكثر.
+- **Play Integrity API** = الطبقة الأقوى المتاحة (تحقق سيرفر-جانب أن التطبيق أصلي وغير معدّل). يمكن إضافتها لاحقاً عبر `play_integrity` plugin + تحقق `IntegrityToken` في الباك إند — اختياري بعد الإطلاق.
+- **الشعار/الأيقونات** ليست سرية — أي أصل بصري ظاهر للمستخدم يمكن نسخه من الشاشة؛ لا تضع أسراراً في assets. الأسرار الحقيقية (مفاتيح Gemini/ElevenLabs) تعيش في `app_settings` على السيرفر — لا تُبث للعميل أبداً.

@@ -74,6 +74,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        SecurityGuard.enforce(this)
         super.onCreate(savedInstanceState)
         try {
             registerReceiver(

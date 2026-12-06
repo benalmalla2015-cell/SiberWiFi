@@ -400,16 +400,23 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       controller: _nameCtr,
                       label: 'الاسم الكامل *',
                       icon: Icons.person_outline,
-                      validator: (v) =>
-                          v == null ||
-                              v
-                                      .trim()
-                                      .split(RegExp(r'\s+'))
-                                      .where((part) => part.isNotEmpty)
-                                      .length <
-                                  4
-                          ? 'يجب إدخال الاسم الرباعي على الأقل'
-                          : null,
+                      validator: (v) {
+                        final parts = (v ?? '')
+                            .trim()
+                            .split(RegExp(r'\s+'))
+                            .where((p) => p.isNotEmpty)
+                            .toList();
+                        if (parts.length < 4) {
+                          return 'يجب إدخال الاسم الرباعي على الأقل';
+                        }
+                        // Letters only, min 2 chars per part — rejects
+                        // «4 4 4 4» digits and «m h u j» single letters.
+                        final lettersOnly = RegExp(r'^\p{L}{2,}$', unicode: true);
+                        if (parts.any((p) => !lettersOnly.hasMatch(p))) {
+                          return 'الاسم يجب أن يكون حروفاً فقط — كل اسم حرفان على الأقل';
+                        }
+                        return null;
+                      },
                     ),
                     const SizedBox(height: 14),
                     _buildField(
@@ -482,13 +489,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     ),
                     const SizedBox(height: 24),
                     _buildImagePicker(
-                      title: 'صورة الغلاف',
+                      title:
+                          'إضف شعار الشبكة\n(يرجى إضافة شعار أو صورة الشبكة لتظهر للعملاء وليس البطاقة الشخصية)',
                       image: _coverImage,
                       onTap: () => _pickImage(true),
                     ),
                     const SizedBox(height: 16),
                     _buildImagePicker(
-                      title: 'صورة الخلفية',
+                      title:
+                          'إضف صورة هوية الشبكة أو بانر ترويجي\n(يرجى إضافة شعار أو صورة الشبكة لتظهر للعملاء وليس البطاقة الشخصية)',
                       image: _backgroundImage,
                       onTap: () => _pickImage(false),
                     ),
@@ -925,11 +934,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     size: 40,
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      color: AppColors.textGray,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12,
+                        color: AppColors.textGray,
+                        height: 1.5,
+                      ),
                     ),
                   ),
                 ],

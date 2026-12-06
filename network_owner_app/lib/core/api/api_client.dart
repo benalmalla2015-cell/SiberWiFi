@@ -38,15 +38,6 @@ class ApiClient {
     '/auth/logout',
   ];
 
-  /// GET paths served from a local snapshot when the network is
-  /// unreachable — accounting screens and the fixed-line catalog must
-  /// keep rendering offline (fresh data replaces the snapshot on every
-  /// successful fetch, so it self-heals the moment connectivity is back).
-  static const _offlineCachePrefixes = [
-    '/network-owner/accounting/',
-    '/topup/',
-  ];
-
   /// Snapshots bigger than this are not kept (e.g. backup downloads).
   static const _offlineCacheMaxBytes = 512 * 1024;
 
@@ -266,16 +257,28 @@ class ApiClient {
 
   // ── Offline read snapshots ──────────────────────────────────
 
-  bool _isOfflineCacheable(RequestOptions o) =>
-      o.method == 'GET' &&
-      _offlineCachePrefixes.any((p) => o.path.startsWith(p));
+  /// Every GET is snapshot-able — read screens must keep rendering
+  /// offline (accounting, subscriptions, catalogues, history). Fresh
+  /// responses overwrite their own snapshot, so it self-heals the
+  /// moment connectivity is back.
+  bool _isOfflineCacheable(RequestOptions o) => o.method == 'GET';
+
+  /// FNV-1a — String.hashCode is salted per isolate and changes every
+  /// app launch, which made persisted snapshot keys unfindable.
+  int _stableHash(String s) {
+    var h = 0x811c9dc5;
+    for (final u in s.codeUnits) {
+      h = (h ^ u) * 0x01000193 & 0xffffffff;
+    }
+    return h;
+  }
 
   /// The key binds the snapshot to both the request URI and the token's
   /// tail, so switching accounts never leaks another tenant's data.
   String _snapshotKey(RequestOptions o) {
     final token = o.headers['Authorization']?.toString() ?? '';
     final tail = token.length > 10 ? token.substring(token.length - 10) : token;
-    return 'apc:${tail.hashCode}:${o.uri.toString().hashCode}';
+    return 'apc:${_stableHash(tail)}:${_stableHash(o.uri.toString())}';
   }
 
   Future<void> _storeSnapshot(RequestOptions o, dynamic data) async {

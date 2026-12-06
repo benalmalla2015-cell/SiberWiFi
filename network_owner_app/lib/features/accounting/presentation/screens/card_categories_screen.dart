@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/api_error.dart';
 import '../../../mikrotik/presentation/widgets/ui_states.dart';
 import '../../data/acc_api.dart';
 import '../../providers/acc_providers.dart';
@@ -75,7 +76,7 @@ class CardCategoriesScreen extends ConsumerWidget {
       ref.invalidate(accCategoriesProvider);
       if (ctx.mounted) _toast(ctx, msg, ok: true);
     } catch (e) {
-      if (ctx.mounted) _toast(ctx, '$e');
+      if (ctx.mounted) _toast(ctx, friendlyApiError(e));
     }
   }
 
@@ -104,7 +105,7 @@ class CardCategoriesScreen extends ConsumerWidget {
       ref.invalidate(accCategoriesProvider);
       if (ctx.mounted) _toast(ctx, msg, ok: true);
     } catch (e) {
-      if (ctx.mounted) _toast(ctx, '$e');
+      if (ctx.mounted) _toast(ctx, friendlyApiError(e));
     }
   }
 
@@ -355,7 +356,9 @@ class _CategoryFormSheetState extends ConsumerState<_CategoryFormSheet> {
         CardCategoriesScreen._toast(context, msg, ok: true);
       }
     } catch (e) {
-      if (mounted) CardCategoriesScreen._toast(context, '$e');
+      if (mounted) {
+        CardCategoriesScreen._toast(context, friendlyApiError(e));
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }

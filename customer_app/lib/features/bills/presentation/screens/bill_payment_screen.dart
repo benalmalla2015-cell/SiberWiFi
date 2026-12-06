@@ -63,7 +63,7 @@ class BillPaymentScreen extends ConsumerWidget {
         loading: () => const Center(
           child: CircularProgressIndicator(color: AppColors.primary),
         ),
-        error: (_, __) => _errorState(context, ref),
+        error: (e, __) => _errorState(context, ref, e),
         data: (services) {
           if (services.isEmpty) return _emptyState();
           return RefreshIndicator(
@@ -191,16 +191,26 @@ class BillPaymentScreen extends ConsumerWidget {
     );
   }
 
-  Widget _errorState(BuildContext context, WidgetRef ref) {
+  Widget _errorState(BuildContext context, WidgetRef ref, Object error) {
+    final s = error.toString();
+    final offline = s.contains('SocketException') ||
+        s.contains('Failed host lookup') ||
+        s.contains('Network is unreachable') ||
+        s.contains('Connection refused') ||
+        s.contains('timed out') ||
+        s.contains('connectionError') ||
+        s.contains('Connection error');
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           const Icon(Icons.cloud_off_rounded, size: 52, color: AppColors.textLight),
           const SizedBox(height: 12),
-          const Text(
-            'تعذر تحميل الخدمات',
-            style: TextStyle(fontFamily: 'Cairo', color: AppColors.textGray),
+          Text(
+            offline
+                ? 'لا يوجد اتصال بالإنترنت'
+                : 'تعذر تحميل الخدمات، حاول مرة أخرى',
+            style: const TextStyle(fontFamily: 'Cairo', color: AppColors.textGray),
           ),
           const SizedBox(height: 12),
           TextButton.icon(

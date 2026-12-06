@@ -173,7 +173,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/starlink-topup',
         builder: (context, state) => const ComingSoonScreen(
-          title: 'ط´ط­ظ† ط±طµظٹط¯ Starlink',
+          title: 'شحن رصيد Starlink',
           icon: Icons.satellite_alt_outlined,
         ),
       ),
@@ -314,8 +314,8 @@ final routerProvider = Provider<GoRouter>((ref) {
               return NetworkOwnerChatScreen(
                 networkId: int.parse(state.pathParameters['networkId']!),
                 contactId: int.parse(state.pathParameters['contactId']!),
-                networkName: extra['network_name']?.toString() ?? 'ط´ط¨ظƒط©',
-                contactName: extra['contact_name']?.toString() ?? 'ط¹ظ…ظٹظ„',
+                networkName: extra['network_name']?.toString() ?? 'شبكة',
+                contactName: extra['contact_name']?.toString() ?? 'عميل',
               );
             },
           ),

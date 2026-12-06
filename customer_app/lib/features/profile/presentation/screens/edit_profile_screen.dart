@@ -83,10 +83,20 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               TextFormField(controller: _nameController, decoration: const InputDecoration(labelText: 'الاسم الكامل'), validator: (value) {
-                final v = value?.trim() ?? '';
-                if (v.isEmpty) return 'أدخل الاسم';
-                if (v.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length < 4) {
+                final parts = (value ?? '')
+                    .trim()
+                    .split(RegExp(r'\s+'))
+                    .where((w) => w.isNotEmpty)
+                    .toList();
+                if (parts.isEmpty) return 'أدخل الاسم';
+                if (parts.length < 4) {
                   return 'يجب إدخال الاسم الرباعي على الأقل';
+                }
+                // Letters only, min 2 chars per part — rejects «4 4 4 4»
+                // digits and «m h u j» single letters alike.
+                final lettersOnly = RegExp(r'^\p{L}{2,}$', unicode: true);
+                if (parts.any((p) => !lettersOnly.hasMatch(p))) {
+                  return 'الاسم يجب أن يكون حروفاً فقط — كل اسم حرفان على الأقل';
                 }
                 return null;
               }),

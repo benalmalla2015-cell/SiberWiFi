@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Reject user-installed CAs: blocks MITM tools (mitmproxy, HttpCanary,
+         Packet Capture, Charles) that inject their own CA cert to sniff HTTPS
+         API traffic. Only device system CAs are trusted in release builds. -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">saiberwifi.net</domain>
+        <domain includeSubdomains="true">staging.saiberwifi.net</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
+    <!-- Debug builds only: still allow user CA for local dev tooling -->
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </debug-overrides>
+</network-security-config>
