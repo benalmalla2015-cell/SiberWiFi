@@ -233,3 +233,58 @@ Future<List<Map<String, dynamic>>> loadSubDirectoratesByGovernorate(WidgetRef re
     return [];
   }
 }
+
+final _warmConnectivityProvider = StreamProvider<bool>(
+  (_) => ConnectivityService.statusChanges,
+);
+
+/// Background warmer for the location pickers — fetches every region,
+/// governorate and sub-directorate and stores each under the same Hive
+/// keys the `load*` helpers read, so المحافظات/المديريات render offline
+/// without a prior visit. Re-runs automatically when connectivity
+/// returns.
+final regionsWarmupProvider = FutureProvider<void>((ref) async {
+  final online =
+      ref.watch(_warmConnectivityProvider).valueOrNull ?? true;
+  if (!online) return;
+
+  final api = ref.read(apiClientProvider);
+  try {
+    final res = await api.get('/regions');
+    final regions = toMapList(res.data['data'] ?? []);
+    await HiveService.networksBox.put('regions', regions);
+
+    // Governorates — small batches stay under the shared-host rate limit.
+    for (var i = 0; i < regions.length; i += 4) {
+      await Future.wait(regions.skip(i).take(4).map((r) async {
+        final id = (r['id'] as num?)?.toInt();
+        if (id == null) return;
+        try {
+          final g = await api.get('/regions/$id/directorates');
+          await HiveService.networksBox.put(
+              'governorates_$id', toMapList(g.data['data'] ?? []));
+        } catch (_) {}
+      }));
+    }
+
+    // Sub-directorates for every governorate just cached.
+    for (final r in regions) {
+      final id = (r['id'] as num?)?.toInt();
+      if (id == null) continue;
+      final govs =
+          toMapList(HiveService.networksBox.get('governorates_$id') ?? []);
+      for (var i = 0; i < govs.length; i += 4) {
+        await Future.wait(govs.skip(i).take(4).map((g) async {
+          final gid = (g['id'] as num?)?.toInt();
+          if (gid == null) return;
+          try {
+            final s =
+                await api.get('/directorates/$gid/sub-directorates');
+            await HiveService.networksBox.put('sub_directorates_$gid',
+                toMapList(s.data['data'] ?? []));
+          } catch (_) {}
+        }));
+      }
+    }
+  } catch (_) {}
+});

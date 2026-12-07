@@ -28,18 +28,24 @@ import 'sync_providers.dart';
 final apiWarmupProvider = FutureProvider<void>((ref) async {
   if (!ref.watch(isOnlineProvider)) return;
 
-  Future<void> swallow(Future<dynamic> f) =>
-      f.then((_) {}).catchError((_) {});
+  Future<bool> attempt(Future<dynamic> Function() t) =>
+      t().then((_) => true).catchError((_) => false);
 
   // Shared hosting (LiteSpeed) rate-limits bursts — a single wave of
   // ~60 parallel GETs trips it and random endpoints 429/503, leaving
   // holes in the cache. Small batches keep every call under the limit.
-  Future<void> runBatches(List<Future<dynamic> Function()> tasks) async {
+  Future<List<Future<dynamic> Function()>> runBatches(
+      List<Future<dynamic> Function()> tasks) async {
     const batch = 6;
+    final failed = <Future<dynamic> Function()>[];
     for (var i = 0; i < tasks.length; i += batch) {
       final chunk = tasks.sublist(i, (i + batch).clamp(0, tasks.length));
-      await Future.wait(chunk.map((t) => swallow(t())));
+      final results = await Future.wait(chunk.map(attempt));
+      for (var j = 0; j < results.length; j++) {
+        if (!results[j]) failed.add(chunk[j]);
+      }
     }
+    return failed;
   }
 
   // ── Wave 1: single-call reads + every static filter variant ──
@@ -146,7 +152,7 @@ final apiWarmupProvider = FutureProvider<void>((ref) async {
   unawaited(ref.read(accEntitlementProvider.notifier).refresh());
   unawaited(ref.read(entitlementProvider.notifier).refresh());
 
-  await runBatches(wave1);
+  final failed1 = await runBatches(wave1);
 
   // ── Wave 2: variants that depend on loaded lists ─────────────
   final wave2 = <Future<dynamic> Function()>[];
@@ -176,5 +182,13 @@ final apiWarmupProvider = FutureProvider<void>((ref) async {
     }
   }
 
-  await runBatches(wave2);
+  final failed2 = await runBatches(wave2);
+
+  // One retry pass for stragglers — a cool-down first so a brief
+  // throttle/offline flap doesn't leave permanent holes in the cache.
+  final failed = [...failed1, ...failed2];
+  if (failed.isNotEmpty && ref.read(isOnlineProvider)) {
+    await Future.delayed(const Duration(seconds: 4));
+    await runBatches(failed);
+  }
 });

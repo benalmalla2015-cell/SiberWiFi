@@ -41,7 +41,7 @@ return [
     'tts' => [
         'base_url'  => 'https://generativelanguage.googleapis.com/v1beta/models',
         'model'     => env('AI_TTS_MODEL', 'gemini-2.5-flash-preview-tts'),
-        'timeout'   => 30,
+        'timeout'   => (int) env('AI_TTS_TIMEOUT', 12),
         // Spoken text is trimmed to this many chars to protect quota —
         // the model is prompted to keep `spoken` to 1-2 short sentences.
         'max_chars' => 800,

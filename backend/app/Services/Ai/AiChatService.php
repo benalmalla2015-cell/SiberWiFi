@@ -39,6 +39,12 @@ class AiChatService
      */
     public function chat($user, string $message, array $persona, ?string $context = null): array
     {
+        // Strip invalid UTF-8 sequences — a single malformed byte (truncated
+        // multibyte char, pasted oddity) makes every provider's json_encode
+        // throw and the whole chain dies with a 503.
+        $message = self::utf8($message);
+        $context = $context !== null ? self::utf8($context) : null;
+
         if (!$this->guard->isSafe($message)) {
             return [
                 'reply' => 'عذراً، لا أستطيع الرد على هذا الطلب. هل أساعدك في شيء آخر يخص خدمات سايبر؟',
@@ -243,6 +249,19 @@ class AiChatService
         } catch (\Throwable $e) {
             Log::info('ai.log skipped', ['err' => $e->getMessage()]);
         }
+    }
+
+    /** Force a string into valid UTF-8 — drops/replaces broken byte sequences. */
+    private static function utf8(string $s): string
+    {
+        if (mb_check_encoding($s, 'UTF-8')) {
+            return $s;
+        }
+        $fixed = @iconv('UTF-8', 'UTF-8//IGNORE', $s);
+        if (is_string($fixed) && mb_check_encoding($fixed, 'UTF-8')) {
+            return $fixed;
+        }
+        return (string) mb_convert_encoding($s, 'UTF-8', 'UTF-8');
     }
 
     private function ext(string $mime): string

@@ -46,6 +46,11 @@ class MainScaffold extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Warms the region/governorate/directorate pickers in the background
+    // so they render offline without a prior visit; re-fires on
+    // reconnect. Watching keeps it alive.
+    ref.watch(regionsWarmupProvider);
+
     return PopScope(
       canPop: location == '/' || context.canPop(),
       onPopInvokedWithResult: (didPop, _) {

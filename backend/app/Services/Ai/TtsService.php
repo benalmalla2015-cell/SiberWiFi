@@ -2,6 +2,7 @@
 
 namespace App\Services\Ai;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -48,7 +49,10 @@ class TtsService
             }
         }
 
-        $key = $this->keys->ttsKey();
+        // When Gemini is hanging/quota-dead each attempt burns the full HTTP
+        // timeout inline (the chat response blocks on it) — remember the
+        // outage briefly and fall straight through to ElevenLabs instead.
+        $key = !Cache::get('ai.tts.gemini_down') ? $this->keys->ttsKey() : null;
         if ($key !== null && ($pcm = $this->synthesize($text, $voice, $key)) !== null) {
             $disk->put(self::DIR . "/{$hash}.wav", $this->wavWrap($pcm));
             return $disk->url(self::DIR . "/{$hash}.wav");
@@ -67,7 +71,7 @@ class TtsService
     private function synthesize(string $text, string $voice, string $key): ?string
     {
         try {
-            $res = Http::timeout((int) config('ai.tts.timeout', 30))
+            $res = Http::timeout((int) config('ai.tts.timeout', 12))
                 ->withHeaders(['X-goog-api-key' => $key])
                 ->post(config('ai.tts.base_url') . '/' . config('ai.tts.model') . ':generateContent', [
                     'contents' => [['parts' => [['text' => $text]]]],
@@ -81,6 +85,7 @@ class TtsService
 
             if (!$res->ok()) {
                 Log::info('ai.tts rejected', ['status' => $res->status(), 'body' => mb_substr($res->body(), 0, 300)]);
+                Cache::put('ai.tts.gemini_down', true, now()->addMinutes(15));
                 return null;
             }
 
@@ -89,6 +94,7 @@ class TtsService
             return $b64 ? base64_decode($b64) : null;
         } catch (\Throwable $e) {
             Log::info('ai.tts error', ['err' => $e->getMessage()]);
+            Cache::put('ai.tts.gemini_down', true, now()->addMinutes(15));
             return null;
         }
     }
@@ -99,7 +105,7 @@ class TtsService
         $voiceId = self::EL_VOICES[$gender];
 
         try {
-            $res = Http::timeout((int) config('ai.tts.timeout', 30))
+            $res = Http::timeout((int) config('ai.tts.timeout', 12))
                 ->withHeaders(['xi-api-key' => $key])
                 ->post("https://api.elevenlabs.io/v1/text-to-speech/{$voiceId}?output_format=mp3_44100_128", [
                     'text' => $text,
