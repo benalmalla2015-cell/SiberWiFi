@@ -138,7 +138,7 @@ class CyberBillingService
                 $wallet->save();
 
                 $startsAt = now();
-                $endsAt = $startsAt->copy()->addDays($package->duration_days);
+                $endsAt = $startsAt->copy()->addHours($package->effective_duration_hours);
                 $dataLimitBytes = $package->data_limit_bytes;
 
                 return CyberSubscription::create([
@@ -291,7 +291,7 @@ class CyberBillingService
                 : [];
 
             if ($tokens !== []) {
-                $this->notifications->sendToTokens($tokens, $title, $body, $data, null, 'customer_app');
+                $this->notifications->sendToTokens($tokens, $title, $body, $data, null, 'cyber_client_app');
             }
 
             if (($userId = $subscriber->user_id ?? null) && ($user = User::find($userId))) {

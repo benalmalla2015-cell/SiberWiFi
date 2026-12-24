@@ -2,7 +2,7 @@ name: customer_app
 description: "سايبر WiFi - تطبيق العميل"
 publish_to: 'none'
 
-version: 1.0.1+2
+version: 2.0.0+4
 
 environment:
   sdk: ^3.11.4
@@ -57,6 +57,8 @@ dependencies:
   record: ^6.2.1
   audioplayers: ^6.4.0
   mobile_scanner: ^7.5.0
+  qr_flutter: ^4.1.0
+  in_app_update: ^4.2.5
 
 dev_dependencies:
   flutter_test:

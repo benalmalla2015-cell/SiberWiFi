@@ -3,6 +3,19 @@
 /// governorates endpoints consumed read-only from routes/api.php.
 library;
 
+class Region {
+  const Region({required this.id, required this.name, this.type});
+  final int id;
+  final String name;
+  final String? type; // north | south — drives the region's currency
+
+  factory Region.fromJson(Map<String, dynamic> j) => Region(
+        id: j['id'] as int,
+        name: (j['name'] ?? '').toString(),
+        type: j['type']?.toString(),
+      );
+}
+
 class Governorate {
   const Governorate({required this.id, required this.name, this.region});
   final int id;
@@ -71,6 +84,16 @@ class CyberPackage {
         price: (j['price'] as num?)?.toDouble() ?? 0,
         rateLimit: j['rate_limit']?.toString(),
       );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'name_ar': nameAr,
+        'duration_days': durationDays,
+        'data_limit_gb': dataLimitGb,
+        'price': price,
+        'rate_limit': rateLimit,
+      };
 }
 
 /// Active subscription as returned by /cyber/subscriptions*.
@@ -117,13 +140,65 @@ class SubscriptionInfo {
         packageName: j['package_name']?.toString(),
         price: (j['price'] as num?)?.toDouble(),
       );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'package_id': packageId,
+        'starts_at': startsAt?.toIso8601String(),
+        'ends_at': endsAt?.toIso8601String(),
+        'data_limit_bytes': dataLimitBytes,
+        'consumed_bytes': consumedBytes,
+        'status': status,
+        'package_name': packageName,
+        'price': price,
+      };
 }
 
 /// Wallet + active subscription — GET /cyber/subscriptions/current.
 class SubscriberStatus {
-  const SubscriberStatus({required this.balance, this.subscription});
+  const SubscriberStatus(
+      {required this.balance, this.subscription, this.speedTier});
   final double balance;
   final SubscriptionInfo? subscription;
+
+  /// Subscriber-chosen cap ('2g'..'5g', null → uncapped). Enforced by a
+  /// per-IP simple queue the roam-pull writes on the owner's MikroTik.
+  final String? speedTier;
+
+  factory SubscriberStatus.fromJson(Map<String, dynamic> j) =>
+      SubscriberStatus(
+        balance: (j['balance'] as num?)?.toDouble() ?? 0,
+        subscription: j['subscription'] == null
+            ? null
+            : SubscriptionInfo.fromJson(
+                Map<String, dynamic>.from(j['subscription'] as Map)),
+        speedTier: j['speed_tier'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'balance': balance,
+        'subscription': subscription?.toJson(),
+        'speed_tier': speedTier,
+      };
+}
+
+/// Reply of POST /cyber/session/connect|heartbeat (RG-3 client side of
+/// the RG-2 contract): `{granted, ttl_sec}` — granted=true means the
+/// network's router opened full internet for the device's IP.
+class SessionGrant {
+  const SessionGrant({required this.granted, this.ttlSec = 0, this.simNo});
+  final bool granted;
+  final int ttlSec;
+
+  /// Authoritative sim_no echoed by the backend — carries the new
+  /// number after an account renumbering so the client self-heals.
+  final String? simNo;
+
+  factory SessionGrant.fromJson(Map<String, dynamic> j) => SessionGrant(
+        granted: j['granted'] == true,
+        ttlSec: (j['ttl_sec'] as num?)?.toInt() ?? 0,
+        simNo: j['sim_no']?.toString(),
+      );
 }
 
 // ---------- activity log ----------
@@ -186,4 +261,23 @@ class ActivityData {
       sessions: list('sessions', SessionRecord.fromJson),
     );
   }
+}
+
+/// Human bytes formatter — the recurring «0.00 جيجا» bug was GB-only
+/// formatting on sub-GB packages. Below 1 GB we render م.ب (MB);
+/// at/above 1 GB, ج.ب — always with a meaningful value.
+String formatBytes(int bytes) {
+  if (bytes <= 0) return '0 م.ب';
+  const gb = 1024 * 1024 * 1024;
+  const mb = 1024 * 1024;
+  if (bytes >= gb) {
+    final v = bytes / gb;
+    final s = v == v.roundToDouble()
+        ? v.toStringAsFixed(0)
+        : v.toStringAsFixed(v < 10 ? 1 : 0);
+    return '$s ج.ب';
+  }
+  final v = bytes / mb;
+  final s = v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+  return '$s م.ب';
 }

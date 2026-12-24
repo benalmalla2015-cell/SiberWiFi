@@ -1,10 +1,15 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../data/router_model.dart';
 import '../../data/router_os_service.dart';
+import '../../data/router_provisioner.dart';
 import '../providers/mikrotik_provider.dart';
 
 class RouterSetupScreen extends ConsumerStatefulWidget {
@@ -29,9 +34,23 @@ class _RouterSetupScreenState extends ConsumerState<RouterSetupScreen> {
       TextEditingController(text: widget.existing?.password ?? '');
   late bool _useSsl = widget.existing?.useSsl ?? false;
   bool _testing = false;
+  bool _provisioning = false;
+  bool _scanning = false;
+  final List<String> _provSteps = [];
+  List<MapEntry<int, String>>? _scanResults;
   String? _testResult;
   bool _testOk = false;
   bool _obscure = true;
+
+  /// RouterOS service ports the scan probes — api/api-ssl are what the
+  /// app needs; winbox/www listed so the owner sees what's open.
+  static const _kProbePorts = <int, String>{
+    8728: 'API',
+    8729: 'API-SSL',
+    8291: 'WinBox',
+    80: 'WWW',
+    22: 'SSH',
+  };
 
   MikrotikRouterConfig get _config => MikrotikRouterConfig(
         id: widget.existing?.id ??
@@ -75,6 +94,84 @@ class _RouterSetupScreenState extends ConsumerState<RouterSetupScreen> {
     } finally {
       setState(() => _testing = false);
     }
+  }
+
+  /// Post-format bring-up: connects (blank factory password falls
+  /// back automatically), then pushes the full Saiber base setup —
+  /// identity, DNS/NTP, WAN, NAT, hardened services, and the typed
+  /// password becomes the new admin password.
+  Future<void> _provision() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _provisioning = true;
+      _provSteps.clear();
+      _testResult = null;
+    });
+    RouterOsService? svc;
+    try {
+      svc = await RouterProvisioner.connectFlexible(_config);
+      final res = await RouterProvisioner(svc).run(
+        identity: _nameCtrl.text.trim(),
+        newAdminPassword: _passCtrl.text,
+        onStep: (s) => setState(() => _provSteps.add(s)),
+      );
+      setState(() {
+        _testOk = true;
+        _testResult =
+            'اكتمل الإعداد — «${res.identity}» جاهز. احفظ الراوتر ثم انضم لسايبرنت.';
+      });
+    } catch (e) {
+      setState(() {
+        _testOk = false;
+        _testResult = 'فشل الإعداد: ${_friendly(e)}';
+      });
+    } finally {
+      svc?.close();
+      if (mounted) setState(() => _provisioning = false);
+    }
+  }
+
+  /// TCP-probes the well-known RouterOS ports on the typed host and
+  /// fills the port field with the API port found. Answers «أي منفذ
+  /// أكتب؟» without the owner touching WinBox.
+  Future<void> _scanPorts() async {
+    final host = _hostCtrl.text.trim();
+    if (host.isEmpty) {
+      setState(() => _testResult = 'أدخل عنوان الراوتر أولاً');
+      _testOk = false;
+      return;
+    }
+    setState(() {
+      _scanning = true;
+      _scanResults = null;
+      _testResult = null;
+    });
+    final results = <MapEntry<int, String>>[];
+    await Future.wait(_kProbePorts.entries.map((e) async {
+      try {
+        final s = await Socket.connect(host, e.key,
+            timeout: const Duration(seconds: 2));
+        s.destroy();
+        results.add(MapEntry(e.key, e.value));
+      } catch (_) {}
+    }));
+    results.sort((a, b) => a.key.compareTo(b.key));
+    if (!mounted) return;
+    setState(() {
+      _scanning = false;
+      _scanResults = results;
+      if (results.any((r) => r.key == 8729)) {
+        _portCtrl.text = '8729';
+        _useSsl = true;
+      } else if (results.any((r) => r.key == 8728)) {
+        _portCtrl.text = '8728';
+        _useSsl = false;
+      }
+      _testOk = results.isNotEmpty;
+      _testResult = results.isEmpty
+          ? 'كل المنافذ مغلقة — فعّل خدمة API على الراوتر (الخطوات بالأسفل)'
+          : 'وُجد ${results.length} منفذ مفتوح — اخترنا منفذ الـAPI تلقائياً';
+    });
   }
 
   Future<void> _save() async {
@@ -170,6 +267,46 @@ class _RouterSetupScreenState extends ConsumerState<RouterSetupScreen> {
                 ),
               ],
             ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                TextButton.icon(
+                  onPressed: _scanning ? null : _scanPorts,
+                  icon: _scanning
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.radar, size: 16),
+                  label: Text(_scanning ? 'يفحص…' : 'فحص المنافذ تلقائياً',
+                      style: const TextStyle(fontSize: 12)),
+                ),
+                if (_scanResults != null)
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final r in _scanResults!)
+                          Chip(
+                            label: Text('${r.key} ${r.value}',
+                                style: const TextStyle(fontSize: 10)),
+                            visualDensity: VisualDensity.compact,
+                            backgroundColor:
+                                (r.key == 8728 || r.key == 8729)
+                                    ? AppColors.success
+                                        .withValues(alpha: 0.12)
+                                    : AppColors.inputBg,
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+            if ((_scanResults != null && _scanResults!.isEmpty) ||
+                (_testResult != null && !_testOk)) ...[
+              const SizedBox(height: 6),
+              const _ApiHelpCard(),
+            ],
             const SizedBox(height: 14),
             TextFormField(
               controller: _userCtrl,
@@ -229,6 +366,67 @@ class _RouterSetupScreenState extends ConsumerState<RouterSetupScreen> {
               ),
             ],
             const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _provisioning ? null : _provision,
+                icon: _provisioning
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.auto_fix_high),
+                label: Text(_provisioning
+                    ? 'جارٍ الإعداد…'
+                    : 'إعداد تلقائي كامل (بعد الفورمات)'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'يرفع كل شيء دفعة واحدة: الهوية، DNS، الوقت، WAN، NAT، تحصين الخدمات، وكلمة مرور المدير المكتوبة أعلاه',
+              style: TextStyle(fontSize: 11, color: AppColors.textGray),
+              textAlign: TextAlign.center,
+            ),
+            if (_provSteps.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.inputBg,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.divider),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final s in _provSteps)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.check_circle,
+                                size: 14, color: AppColors.success),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(s,
+                                  style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textDark)),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
             Row(
               children: [
                 Expanded(
@@ -334,6 +532,102 @@ class _SecurityNote extends StatelessWidget {
               'بيانات الدخول تُحفظ مشفّرة على جهازك فقط ولا تُرسل لأي خادم. يُنصح بإنشاء مستخدم RouterOS بصلاحيات محدودة مخصص للتطبيق.',
               style: TextStyle(fontSize: 11, color: AppColors.textGray),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown when the port scan finds everything closed — step-by-step
+/// WinBox instructions plus ready-to-paste RouterOS commands.
+class _ApiHelpCard extends StatelessWidget {
+  const _ApiHelpCard();
+
+  static const _commands = '/ip service set api disabled=no port=8728\n'
+      '/ip service set api-ssl disabled=no port=8729';
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.accent.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.accent.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.help_outline, color: AppColors.accent, size: 18),
+              SizedBox(width: 6),
+              Text('المنفذ مغلق؟ فعّل خدمة API هكذا:',
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textDark)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            '1. افتح WinBox واتصل بالراوتر\n'
+            '2. من القائمة: IP ← Services\n'
+            '3. فعّل «api» (المنفذ 8728) — وأفضل «api-ssl» (8729)\n'
+            '4. أعد فحص المنافذ هنا — سنكتشفه ونملأه تلقائياً',
+            style: TextStyle(
+                fontSize: 11, color: AppColors.textGray, height: 1.7),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppColors.textDark,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(
+                    _commands,
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.white,
+                        fontFamily: 'monospace',
+                        height: 1.6),
+                  ),
+                ),
+                InkWell(
+                  onTap: () {
+                    Clipboard.setData(
+                        const ClipboardData(text: _commands));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                            'نُسخت الأوامر — الصقها في Terminal داخل WinBox'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(6),
+                  child: const Padding(
+                    padding: EdgeInsets.all(4),
+                    child: Icon(Icons.copy_rounded,
+                        color: Colors.white70, size: 18),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'أو الصق الأمرين مباشرة في Terminal داخل WinBox. بعد الفورمات: الراوتر بلا كلمة مرور — اترك الحقل فارغاً وسنضبطها لك.',
+            style: TextStyle(
+                fontSize: 10, color: AppColors.textGray, height: 1.6),
           ),
         ],
       ),

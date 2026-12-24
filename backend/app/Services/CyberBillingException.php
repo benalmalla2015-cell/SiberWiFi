@@ -19,7 +19,7 @@ class CyberBillingException extends DomainException
 
     public static function subscriberNotFound(string $simNo): self
     {
-        return new self("رقم الشريحة {$simNo} غير مسجّل في سايبر نت", 404);
+        return new self("رقم سايبر نت {$simNo} غير مسجّل", 404);
     }
 
     public static function subscribersModuleMissing(): self

@@ -19,8 +19,9 @@ class TransferController extends Controller
 {
     public function store(Request $request, CyberBillingService $billing, CyberTransferService $transfers)
     {
-        $prefix = preg_quote((string) config('cyber.sim_prefix', '74'), '/');
-        $simRule = ['required', 'string', 'regex:/^'.$prefix.'\d{7}$/'];
+        // 9-digit number — prefix-agnostic so legacy and future
+        // numbering plans keep working.
+        $simRule = ['required', 'string', 'regex:/^\d{9}$/'];
 
         $data = $request->validate([
             'sim_no' => $simRule,

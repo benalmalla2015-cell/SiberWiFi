@@ -50,6 +50,7 @@ class AdminPanelProvider extends PanelProvider
                 AccountWidget::class,
                 \App\Filament\Widgets\RegionStatsOverview::class,
                 \App\Filament\Widgets\RevenueStats::class,
+                \App\Filament\Widgets\CyberStatsWidget::class,
             ])
             ->middleware([
                 EncryptCookies::class,

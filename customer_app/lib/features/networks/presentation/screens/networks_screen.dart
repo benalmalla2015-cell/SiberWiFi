@@ -51,6 +51,11 @@ class _NetworksScreenState extends ConsumerState<NetworksScreen> {
         elevation: 0,
         actions: [
           IconButton(
+            tooltip: 'شحن سايبرنت',
+            icon: const Icon(Icons.sim_card_download_rounded, color: AppColors.primary),
+            onPressed: () => context.push('/cyber/topup'),
+          ),
+          IconButton(
             icon: const Icon(Icons.refresh_rounded, color: AppColors.primary),
             onPressed: () => ref.invalidate(networksProvider),
           ),

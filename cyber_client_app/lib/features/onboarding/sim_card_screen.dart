@@ -6,7 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../home/home_screen.dart';
 
 /// Shown right after enrolment: the issued 74XXXXXXX presented as a
-/// physical SIM card, with copy + «ابدأ» into the home screen.
+/// digital ID card, with copy + «انطلق» into the home screen.
 class SimCardScreen extends StatelessWidget {
   const SimCardScreen({super.key, required this.issue});
 
@@ -26,7 +26,7 @@ class SimCardScreen extends StatelessWidget {
               const Icon(Icons.check_circle, color: CyberColors.success, size: 56),
               const SizedBox(height: 14),
               const Text(
-                'تم التسجيل بنجاح',
+                'أهلاً بك في سايبر نت',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
               ),
@@ -38,7 +38,7 @@ class SimCardScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               const Text(
-                'هذا رقم شريحتك الدائم — اشحن به عند أي وكيل',
+                'تم إنشاء حسابك الرقمي بنجاح — هذا رقم سايبر نت الخاص بك، اشحن رصيدك لدى أقرب وكيل واستمتع بإنترنت فائق السرعة أينما كنت',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: CyberColors.textGray, fontSize: 13.5),
               ),
@@ -60,8 +60,8 @@ class SimCardScreen extends StatelessWidget {
                   MaterialPageRoute(builder: (_) => const HomeScreen()),
                   (_) => false,
                 ),
-                icon: const Icon(Icons.arrow_back_rounded),
-                label: const Text('الانتقال إلى حسابي'),
+                icon: const Icon(Icons.rocket_launch_rounded),
+                label: const Text('انطلق — فعّل باقتك الآن'),
               ),
               const SizedBox(height: 12),
             ],
@@ -101,7 +101,7 @@ class SimCardScreen extends StatelessWidget {
                     color: CyberColors.accent,
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  child: const Text('شريحة رقمية',
+                  child: const Text('حساب رقمي',
                       style: TextStyle(color: Colors.white, fontSize: 10.5)),
                 ),
               ],
@@ -137,7 +137,7 @@ class SimCardScreen extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'سايبر نت • CYBERNET SIM',
+              'سايبر نت • CYBERNET ID',
               style: TextStyle(
                 color: Colors.white.withValues(alpha: 0.6),
                 fontSize: 11,

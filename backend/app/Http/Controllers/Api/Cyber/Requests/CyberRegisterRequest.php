@@ -25,9 +25,27 @@ class CyberRegisterRequest extends FormRequest
                     $parts = array_filter(preg_split('/\s+/u', trim((string) $value)) ?: []);
                     if (count($parts) < (int) config('cyber.min_name_parts', 4)) {
                         $fail('الاسم الكامل يجب أن يكون رباعياً على الأقل — أدخل الاسم كاملاً (الاسم، الأب، الجد، اللقب).');
+                        return;
+                    }
+                    foreach ($parts as $part) {
+                        // Arabic-script letters only — ASCII digits can't
+                        // even appear here, but Arabic-Indic digits
+                        // (٠١٢٣٤ / ۰۱۲۳۴), punctuation and tatweel are
+                        // inside the Arabic script and must be rejected.
+                        $scriptOk = preg_match('/^[\x{0600}-\x{06FF}\x{0750}-\x{077F}\x{08A0}-\x{08FF}]+$/u', $part);
+                        $forbidden = preg_match('/[\x{0660}-\x{0669}\x{06F0}-\x{06F9}\x{066B}-\x{066D}\x{06D4}\x{0640}\x{0600}-\x{0605}\x{061B}\x{061F}\x{06DD}]/u', $part);
+                        if (! $scriptOk || $forbidden) {
+                            $fail('الاسم الكامل يجب أن يكون أحرفاً عربية فقط — بدون أرقام أو رموز أو أحرف أجنبية.');
+                            return;
+                        }
                     }
                 },
             ],
+            'whatsapp_no' => [
+                'required', 'string', 'regex:/^\+?[0-9]{7,15}$/',
+                Rule::unique('cyber_subscribers', 'whatsapp_no'),
+            ],
+            'phone_no' => ['required', 'string', 'regex:/^\+?[0-9]{7,15}$/'],
             'document_type' => ['required', Rule::in(config('cyber.id_types', ['national_id', 'passport']))],
             'id_front_image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'id_back_image' => ['required_if:document_type,national_id', 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
@@ -62,6 +80,11 @@ class CyberRegisterRequest extends FormRequest
     {
         return [
             'full_name.required' => 'الاسم الكامل مطلوب',
+            'whatsapp_no.required' => 'رقم الواتساب مطلوب',
+            'whatsapp_no.regex' => 'رقم الواتساب غير صحيح — أرقام فقط (7-15 رقم)',
+            'whatsapp_no.unique' => 'رقم الواتساب مسجل مسبقاً بعميل آخر — أدخل رقماً مختلفاً',
+            'phone_no.required' => 'رقم الاتصال مطلوب',
+            'phone_no.regex' => 'رقم الاتصال غير صحيح — أرقام فقط (7-15 رقم)',
             'document_type.required' => 'نوع الوثيقة مطلوب',
             'document_type.in' => 'نوع الوثيقة يجب أن يكون بطاقة شخصية أو جواز سفر',
             'id_front_image.required' => 'صورة الوثيقة مطلوبة',

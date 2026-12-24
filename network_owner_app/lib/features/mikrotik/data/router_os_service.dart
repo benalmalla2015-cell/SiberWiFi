@@ -362,6 +362,23 @@ class RouterOsService {
   Future<List<Map<String, String>>> dhcpLeases() =>
       _client.talk(['/ip/dhcp-server/lease/print']);
 
+  // ── Provisioning primitives (post-reset bring-up) ─────────────
+
+  Future<void> setIdentity(String name) =>
+      _client.talk(['/system/identity/set'], {'name': name});
+
+  Future<void> setDns(String servers, {bool allowRemote = true}) =>
+      _client.talk(['/ip/dns/set'], {
+        'servers': servers,
+        'allow-remote-requests': allowRemote ? 'yes' : 'no',
+      });
+
+  Future<void> setNtp(bool enabled) => _client.talk(
+      ['/system/ntp/client/set'], {'enabled': enabled ? 'yes' : 'no'});
+
+  Future<void> setUserPassword(String id, String password) =>
+      tableSet('/user', id, {'password': password});
+
   Future<List<Map<String, String>>> systemLogs() =>
       _client.talk(['/log/print']);
 

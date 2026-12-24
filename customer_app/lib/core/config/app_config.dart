@@ -1,8 +1,15 @@
 class AppConfig {
-  static const String baseUrl = 'https://staging.saiberwifi.net/api';
-  static const String appName = 'سايبر WiFi تجريبي';
+  // --dart-define=SAIBER_ENV=prod flips the whole app to the live backend.
+  // Defaults stay on staging so dev/debug builds never touch production.
+  static const bool isProd =
+      String.fromEnvironment('SAIBER_ENV', defaultValue: 'staging') == 'prod';
+
+  static const String baseUrl = isProd
+      ? 'https://saiberwifi.net/api'
+      : 'https://staging.saiberwifi.net/api';
+  static const String appName = isProd ? 'سايبر WiFi' : 'سايبر WiFi تجريبي';
   static const String appType = 'customer_app';
-  static const String appVersion = '2.0.0-staging';
+  static const String appVersion = isProd ? '2.0.0' : '2.0.0-staging';
 
   static const Duration connectTimeout = Duration(seconds: 15);
   static const Duration receiveTimeout = Duration(seconds: 30);

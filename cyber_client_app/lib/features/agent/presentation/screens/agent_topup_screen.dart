@@ -70,7 +70,7 @@ class _AgentTopupScreenState extends ConsumerState<AgentTopupScreen> {
     final sim = _sim.text.trim();
     if (!AppConfig.simRegex.hasMatch(sim)) {
       setState(() {
-        _error = 'أدخل رقم شريحة صحيحاً: ${AppConfig.simPrefix}XXXXXXX (9 أرقام تبدأ بـ ${AppConfig.simPrefix})';
+        _error = 'أدخل رقم سايبر نت صحيحاً: ${AppConfig.simPrefix}XXXXXXX (9 أرقام تبدأ بـ ${AppConfig.simPrefix})';
         _subscriber = null;
       });
       return;
@@ -99,7 +99,7 @@ class _AgentTopupScreenState extends ConsumerState<AgentTopupScreen> {
   Future<void> _submit() async {
     final sub = _subscriber;
     if (sub == null) {
-      setState(() => _error = 'تحقق من رقم الشريحة أولاً');
+      setState(() => _error = 'تحقق من رقم سايبر نت أولاً');
       return;
     }
     final amount = _amountValue;
@@ -191,7 +191,7 @@ class _AgentTopupScreenState extends ConsumerState<AgentTopupScreen> {
                     LengthLimitingTextInputFormatter(AppConfig.simLength),
                   ],
                   decoration: const InputDecoration(
-                    labelText: 'رقم الشريحة',
+                    labelText: 'رقم سايبر نت',
                     hintText: '74XXXXXXX',
                     counterText: '',
                     prefixIcon: Icon(Icons.sim_card_outlined),

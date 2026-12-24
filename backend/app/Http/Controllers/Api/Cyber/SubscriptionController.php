@@ -63,11 +63,16 @@ class SubscriptionController extends Controller
 
         $subscription = $billing->activeSubscription((int) $subscriber->id);
 
+        $speedTier = \App\Models\CyberIdentity::where('subscriber_id', $subscriber->id)
+            ->where('device_id', $data['device_id'])
+            ->value('speed_tier');
+
         return response()->json([
             'success' => true,
             'data' => [
                 'balance' => (float) $billing->walletFor((int) $subscriber->id)->balance,
                 'subscription' => $subscription ? $this->payload($subscription, $billing) : null,
+                'speed_tier' => $speedTier ?: '5g',
             ],
         ]);
     }

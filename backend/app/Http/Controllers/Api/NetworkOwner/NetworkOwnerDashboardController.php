@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\NetworkOwner;
 
 use App\Http\Controllers\Controller;
+use App\Models\AppSetting;
 use App\Models\Card;
 use App\Models\NetworkRating;
 use App\Models\Report;
@@ -110,6 +111,14 @@ class NetworkOwnerDashboardController extends Controller
                 ],
                 'recent_transactions' => $recentTransactions,
                 'category_insights' => $categoryInsights,
+                'feature_teasers' => [
+                    'cybertech' => [
+                        'enabled'  => AppSetting::get('ui.cybertech.enabled', '1') === '1',
+                        'title'    => AppSetting::get('ui.cybertech.title', 'تقنية سايبر نت'),
+                        'subtitle' => AppSetting::get('ui.cybertech.subtitle', 'جيل جديد كلياً من إدارة الشبكات يشقّ طريقه إليك'),
+                        'badge'    => AppSetting::get('ui.cybertech.badge', 'قريباً'),
+                    ],
+                ],
             ],
         ]);
     }

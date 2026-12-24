@@ -32,7 +32,8 @@ class CyberRegistrationService
         $subscriber = $this->sim->withUniqueSim(
             fn (string $simNo) => DB::transaction(
                 fn () => $this->persist($simNo, $data, $front, $back)
-            )
+            ),
+            fullName: $data['full_name'] ?? null,
         );
 
         $this->issueIdentity($subscriber);
@@ -52,6 +53,8 @@ class CyberRegistrationService
         $subscriber = CyberSubscriber::create([
             'sim_no' => $simNo,
             'full_name' => $data['full_name'],
+            'whatsapp_no' => $data['whatsapp_no'] ?? null,
+            'phone_no' => $data['phone_no'] ?? null,
             'directorate_id' => $data['directorate_id'],
             'sub_directorate_id' => $data['sub_directorate_id'],
             'status' => 'pending',

@@ -17,7 +17,7 @@
         tools:ignore="QueryAllPackagesPermission"/>
 
     <application
-        android:label="سايبر WiFi تجريبي"
+        android:label="${saiberAppLabel}"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"

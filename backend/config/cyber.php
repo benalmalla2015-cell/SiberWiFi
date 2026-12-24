@@ -16,17 +16,53 @@ return [
     'enabled' => env('CYBER_ENABLED', true),
 
     /*
-    | Subscriber "SIM" numbering: 9 digits starting with the prefix
-    | (e.g. 74XXXXXXX). Used by CyberSubscriber issuance (CYB-03).
+    | Subscriber numbering: 9 digits starting with the prefix
+    | (1800XXXXX). sim_reserved_below is the floor of the auto-issuance
+    | pool — every number under it (180000000…180000999) is reserved
+    | for premium assignment and is never handed out randomly.
     */
-    'sim_prefix' => env('CYBER_SIM_PREFIX', '74'),
+    'sim_prefix' => env('CYBER_SIM_PREFIX', '98'),
     'sim_length' => env('CYBER_SIM_LENGTH', 9),
+    'sim_reserved_below' => (int) env('CYBER_SIM_RESERVED_BELOW', 981000000),
+
+    /*
+    | Reserved premium numbers assigned by owner full name — when the
+    | named subscriber registers, this number is issued to them.
+    | Premium-looking numbers (repdigits, runs, round, repeating units,
+    | palindromes) are never generated randomly — they live below
+    | sim_reserved_below or are skipped by CyberSimService::isPremium.
+    */
+    'premium_owners' => [
+        'مدحت رشاد سعيد عبدالله' => '980000000',
+    ],
 
     /*
     | Registration document rules (CYB-03).
     */
     'min_name_parts' => 4,
     'id_types' => ['national_id', 'passport'],
+
+    /*
+    | When true, a registration is REJECTED if the vision chain cannot
+    | verify the document (model outage/quota) — fail closed. When
+    | false, an outage skips the check (availability-first).
+    */
+    'id_verify_strict' => (bool) env('CYBER_ID_VERIFY_STRICT', true),
+
+    /*
+    | Sideloaded APK release metadata — GET /api/cyber/app/latest reads
+    | this. Bump version_code + fill apk_url on every published build;
+    | force=true makes the client dialog non-dismissible.
+    */
+    'app_releases' => [
+        'cyber_client_app' => [
+            'version_name' => env('CYBER_APP_VERSION_NAME', '0.1.0'),
+            'version_code' => (int) env('CYBER_APP_VERSION_CODE', 1),
+            'apk_url'      => env('CYBER_APP_APK_URL', ''),
+            'notes'        => env('CYBER_APP_NOTES', ''),
+            'force'        => (bool) env('CYBER_APP_FORCE_UPDATE', false),
+        ],
+    ],
 
     /*
     | RADIUS integration (CYB-01/CYB-04). The backend talks to the
@@ -91,5 +127,17 @@ return [
     */
     'credit' => [
         'default_limit' => (float) env('CYBER_CREDIT_LIMIT', 500),
+    ],
+
+    /*
+    | Roam gate (CYB-RG2): the backend talks RouterOS API to the joined
+    | network's MikroTik and toggles clients in/out of the `cyber-auth`
+    | address-list. v0 = single lab gate configured here; the
+    | cyber_networks table (session A) replaces this per-network.
+    */
+    'roam' => [
+        'auth_list' => env('CYBER_ROAM_AUTH_LIST', 'cyber-auth'),
+        'grant_ttl_sec' => (int) env('CYBER_ROAM_GRANT_TTL', 180),
+        'agent_token' => env('CYBER_ROAM_AGENT_TOKEN', ''),
     ],
 ];

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../theme/app_theme.dart';
 import '../../features/assistant/widgets/assistant_fab.dart';
 import '../../features/networks/presentation/providers/networks_provider.dart';
+import '../update/app_update_provider.dart';
 import 'offline_banner.dart';
 
 class MainScaffold extends ConsumerWidget {
@@ -41,7 +42,15 @@ class MainScaffold extends ConsumerWidget {
   String get _parentRoute {
     final i = location.lastIndexOf('/');
     if (i <= 0) return '/';
-    return location.substring(0, i);
+    final parent = location.substring(0, i);
+    // Only registered section roots are valid back targets — a bare
+    // prefix like /cyber (of /cyber/topup) has no route and 404s.
+    const roots = {
+      '/networks', '/wallet', '/profile', '/services', '/support',
+      '/transactions', '/notifications', '/pos', '/offers', '/bills',
+      '/booster',
+    };
+    return roots.contains(parent) ? parent : '/';
   }
 
   @override
@@ -50,6 +59,11 @@ class MainScaffold extends ConsumerWidget {
     // so they render offline without a prior visit; re-fires on
     // reconnect. Watching keeps it alive.
     ref.watch(regionsWarmupProvider);
+    // Warms خدمات العميل (referral/earnings, top-up catalog, orders,
+    // charging points) so those screens render offline too.
+    ref.watch(servicesWarmupProvider);
+    // Play in-app update check — flexible download + install prompt.
+    ref.watch(appUpdateProvider);
 
     return PopScope(
       canPop: location == '/' || context.canPop(),

@@ -2,7 +2,7 @@ name: cyber_client_app
 description: "سايبر نت — تطبيق العميل والوكيل (CyberNet)"
 publish_to: 'none'
 
-version: 0.1.0+1
+version: 0.1.2+3
 
 environment:
   sdk: ^3.11.4
@@ -26,9 +26,15 @@ dependencies:
   # QR scanning — agent reads CYBER:74XXXXXXX codes
   mobile_scanner: ^7.4.2
 
+  # QR rendering — subscriber's CYBER:74XXXXXXX code for grocery top-up
+  qr_flutter: ^4.1.0
+
   # Device binding (CYB-05): stable device_id + sim storage
   device_info_plus: ^12.4.0
   shared_preferences: ^2.5.3
+
+  # Silent session (RG-3): WiFi-change detection for auto-reconnect
+  connectivity_plus: ^6.1.4
 
   # Registration documents (camera / gallery)
   image_picker: ^1.1.2
@@ -46,6 +52,7 @@ dependencies:
   intl: ^0.20.2
   uuid: ^4.5.1
   crypto: ^3.0.8
+  package_info_plus: ^9.0.1
 
 dev_dependencies:
   flutter_test:

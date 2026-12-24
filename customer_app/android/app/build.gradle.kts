@@ -34,7 +34,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.saiberwifi.customerapp.staging"
+        // SAIBER_APP_ID / SAIBER_APP_LABEL env vars override for the
+        // production build; the staging values stay the safe default.
+        applicationId = System.getenv("SAIBER_APP_ID") ?: "com.saiberwifi.customerapp.staging"
+        manifestPlaceholders["saiberAppLabel"] =
+            System.getenv("SAIBER_APP_LABEL") ?: "سايبر WiFi تجريبي"
         minSdk = 24
         targetSdk = 36
         versionCode = flutter.versionCode

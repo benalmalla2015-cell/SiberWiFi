@@ -30,7 +30,7 @@ class ProfileController extends Controller
                 }
             }],
             'email' => 'nullable|email|max:255|unique:users,email,' . $request->user()->id,
-            'directorate_id' => 'sometimes|required|exists:directorates,id',
+            'directorate_id' => 'sometimes|nullable|exists:directorates,id',
         ]);
 
         if ($validator->fails()) {
@@ -38,7 +38,7 @@ class ProfileController extends Controller
         }
 
         $user = $request->user();
-        if ($request->has('directorate_id')) {
+        if ($request->filled('directorate_id')) {
             $directorate = \App\Models\Directorate::whereKey($request->integer('directorate_id'))
                 ->where('region_id', $user->region_id)
                 ->where('is_active', true)

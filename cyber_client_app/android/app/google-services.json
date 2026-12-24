@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "951484906690",
+    "project_id": "siber-net",
+    "storage_bucket": "siber-net.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:951484906690:android:5a0f56de151350d6140f5b",
+        "android_client_info": {
+          "package_name": "com.saiberwifi.cyber_client_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBznXQvzK_Sxs1CzNoL4SvjE_t8159fL6Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

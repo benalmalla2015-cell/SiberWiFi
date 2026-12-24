@@ -78,3 +78,4 @@ tools/__pycache__/
 # ===== API key vaults — NEVER commit =====
 سايبر WiFi تطبيق مفاتيح المساعد الصوتي للتطبيقات/
 *مفاتيح*.txt
+*.hprof

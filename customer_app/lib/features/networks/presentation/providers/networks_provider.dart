@@ -288,3 +288,25 @@ final regionsWarmupProvider = FutureProvider<void>((ref) async {
     }
   } catch (_) {}
 });
+
+/// Background warmer for خدمات العميل — fetches referral/earnings, the
+/// top-up service catalog, order history and charging points, storing each
+/// under the same Hive keys the screen providers read so they render
+/// offline without a prior visit. Re-runs when connectivity returns.
+final servicesWarmupProvider = FutureProvider<void>((ref) async {
+  final online =
+      ref.watch(_warmConnectivityProvider).valueOrNull ?? true;
+  if (!online) return;
+
+  final api = ref.read(apiClientProvider);
+  await Future.wait([
+    api.get('/profile/referral').then((res) => HiveService.dashboardBox
+        .put('referral', toMap(res.data['data']))),
+    api.get('/charging-points').then((res) => HiveService.dashboardBox
+        .put('charging_points', toMapList(res.data['data'] ?? []))),
+    api.get('/topup/services').then((res) => HiveService.transactionsBox
+        .put('topup_services', toMapList(res.data['data'] ?? []))),
+    api.get('/topup/orders').then((res) => HiveService.transactionsBox
+        .put('topup_orders', toMapList(res.data['data'] ?? []))),
+  ]).catchError((_) => <void>[]);
+});

@@ -22,6 +22,7 @@ import '../../features/notifications/presentation/screens/notifications_screen.d
 import '../../features/pos/presentation/screens/points_of_sale_screen.dart';
 import '../../features/offers/presentation/screens/offers_screen.dart';
 import '../../features/bills/presentation/screens/bill_payment_screen.dart';
+import '../../features/cyber_topup/cyber_topup_screen.dart';
 import '../../features/booster/presentation/screens/network_booster_screen.dart';
 import '../../features/booster/presentation/screens/apps_picker_screen.dart';
 import '../../features/assistant/assistant_screen.dart';
@@ -150,6 +151,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/pos', builder: (_, __) => const PointsOfSaleScreen()),
           GoRoute(path: '/offers', builder: (_, __) => const OffersScreen()),
           GoRoute(path: '/bills', builder: (_, __) => const BillPaymentScreen()),
+          GoRoute(
+            path: '/cyber',
+            redirect: (_, __) => '/cyber/topup',
+          ),
+          GoRoute(
+            path: '/cyber/topup',
+            builder: (_, __) => const CyberTopupScreen(),
+          ),
           GoRoute(path: '/booster', builder: (_, __) => const NetworkBoosterScreen()),
         ],
       ),

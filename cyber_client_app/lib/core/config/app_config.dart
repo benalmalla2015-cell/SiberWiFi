@@ -7,7 +7,11 @@
 ///   flutter run --dart-define=CYBER_API_URL=https://staging.saiberwifi.net/api
 class AppConfig {
   static const String appName = 'سايبر نت';
-  static const String appVersion = '0.1.0';
+  static const String appVersion = '0.1.2';
+
+  /// Mirrors pubspec's +N build number — the update check compares it
+  /// against the server's version_code. Bump both together.
+  static const int appBuild = 3;
 
   /// Identifies this app to shared middleware (same header the other
   /// saiberwifi apps send).
@@ -15,7 +19,7 @@ class AppConfig {
 
   static const String baseUrl = String.fromEnvironment(
     'CYBER_API_URL',
-    defaultValue: 'http://127.0.0.1:8090/api',
+    defaultValue: 'https://staging.saiberwifi.net/api',
   );
 
   static const Duration connectTimeout = Duration(seconds: 15);
@@ -24,10 +28,12 @@ class AppConfig {
   /// SSID suggested by «تفعيل الشريحة» — matches the CYB-02 host template.
   static const String ssid = 'CyberNet';
 
-  /// SIM numbers are 9 digits starting with 74 (config('cyber.sim_*')).
-  static const String simPrefix = '74';
+  /// CyberNet numbers are 9 digits (new plan: 98XXXXXXX). The regex
+  /// accepts any 9-digit number so legacy 1800XXXXX / 74XXXXXXX
+  /// subscribers keep working — only NEW issuance uses the 98 scheme.
+  static const String simPrefix = '98';
   static const int simLength = 9;
-  static final RegExp simRegex = RegExp(r'^74[0-9]{7}$');
+  static final RegExp simRegex = RegExp(r'^\d{9}$');
 
   /// Secure-storage keys for the agent session (CYB-07 screens share
   /// this app). Keyed under cyber.* to never collide with other apps'
@@ -70,15 +76,15 @@ class AppConfig {
     defaultValue: '',
   );
 
-  /// Firebase project shared with the rest of the saiberwifi apps.
-  /// The cyber package is not registered in google-services.json, so we
-  /// initialise manually with the staging app's registered appId — FCM
-  /// tokens are project-scoped and the backend pushes via
-  /// NotificationService::sendToTokens which only needs the token.
+  /// Firebase project «siber-net» — the cyber package IS registered in
+  /// android/app/google-services.json (applied via the gms plugin), and
+  /// we still initialise manually so the same options drive the FCM
+  /// background isolate. The backend pushes via the siber-net service
+  /// account in android/app/firebase/.
   static const String firebaseApiKey =
-      'AIzaSyBJQDv4E3Qi5JIiVrOA2F5VJfgto2er4vg';
+      'AIzaSyBznXQvzK_Sxs1CzNoL4SvjE_t8159fL6Q';
   static const String firebaseAppId =
-      '1:904789743936:android:f8d7227e513baa6cfc02a6';
-  static const String firebaseSenderId = '904789743936';
-  static const String firebaseProjectId = 'siberwifi-73234';
+      '1:951484906690:android:5a0f56de151350d6140f5b';
+  static const String firebaseSenderId = '951484906690';
+  static const String firebaseProjectId = 'siber-net';
 }

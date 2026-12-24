@@ -266,6 +266,12 @@ class HomeScreen extends ConsumerWidget {
   Widget _buildQuickActions(BuildContext context, bool canTransferBalance) {
     final actions = [
       {
+        'icon': Icons.sim_card_download_rounded,
+        'label': 'شحن سايبرنت',
+        'route': '/cyber/topup',
+        'color': const Color(0xFF00B8D4),
+      },
+      {
         'icon': Icons.storefront_rounded,
         'label': 'نقاط الشحن',
         'route': '/pos',

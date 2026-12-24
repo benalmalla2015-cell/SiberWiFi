@@ -3,11 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/connectivity_service.dart';
+import '../../../../core/widgets/glow_border.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../accounting/presentation/screens/acc_subscription_screen.dart';
 import '../../../accounting/presentation/widgets/acc_feature_gate.dart';
 import '../../../mikrotik/data/feature_keys.dart';
 import '../../../assistant/presentation/widgets/assistant_fab.dart';
+import '../../../cyber_roam/presentation/screens/join_cyber_screen.dart';
+import '../../../networks/presentation/providers/networks_provider.dart';
 import '../providers/dashboard_provider.dart';
 import '../widgets/sales_chart_widget.dart';
 import '../widgets/recent_transactions_widget.dart';
@@ -74,6 +77,10 @@ class DashboardScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 16),
               _QuickActionsRow(),
+              const SizedBox(height: 14),
+              _PremiumFeatureCards(),
+              const SizedBox(height: 12),
+              const _CyberTechTeaserCard(),
               const SizedBox(height: 12),
               _OwnerManagementActionsRow(),
               const SizedBox(height: 14),
@@ -504,15 +511,6 @@ class _OwnerManagementActionsRow extends StatelessWidget {
       children: [
         Expanded(
           child: _ActionTile(
-            icon: Icons.router_outlined,
-            label: 'أجهزة MikroTik',
-            color: AppColors.primary,
-            onTap: () => context.push('/mikrotik'),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _ActionTile(
             icon: Icons.ev_station,
             label: 'نقاط الشحن',
             color: AppColors.lightBlue,
@@ -528,14 +526,37 @@ class _OwnerManagementActionsRow extends StatelessWidget {
             onTap: () => context.push('/reviews'),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// Flagship feature cards (MikroTik + accounting) — large gradient
+/// cards with a glow + "new" badge, replacing the old small tiles
+/// since these are the app's headline features.
+class _PremiumFeatureCards extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: _FeatureCard(
+            icon: Icons.router_outlined,
+            title: 'إدارة MikroTik',
+            subtitle: 'تحكم كامل براوترك',
+            colors: const [AppColors.primary, AppColors.primaryDark],
+            onTap: () => context.push('/mikrotik'),
+          ),
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: AccFeatureGate(
             feature: AccFeatures.module,
-            lockedChild: _ActionTile(
+            lockedChild: _FeatureCard(
               icon: Icons.account_balance_outlined,
-              label: 'المحاسبة',
-              color: AppColors.textGray,
+              title: 'المحاسبة',
+              subtitle: 'أرباحك وديونك بلمحة',
+              colors: const [Color(0xFF8A93A8), Color(0xFF6B7386)],
               locked: true,
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(
@@ -543,15 +564,266 @@ class _OwnerManagementActionsRow extends StatelessWidget {
                 ),
               ),
             ),
-            child: _ActionTile(
+            child: _FeatureCard(
               icon: Icons.account_balance_outlined,
-              label: 'المحاسبة',
-              color: AppColors.accent,
+              title: 'المحاسبة',
+              subtitle: 'أرباحك وديونك بلمحة',
+              colors: const [Color(0xFF10B981), Color(0xFF0B7A55)],
               onTap: () => context.push('/accounting'),
             ),
           ),
         ),
       ],
+    );
+  }
+}
+
+class _FeatureCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final List<Color> colors;
+  final VoidCallback onTap;
+  final bool locked;
+
+  const _FeatureCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.colors,
+    required this.onTap,
+    this.locked = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final card = Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(17),
+        child: Ink(
+          height: 108,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: colors,
+            ),
+            borderRadius: BorderRadius.circular(17),
+          ),
+          child: Stack(
+            children: [
+              Positioned(
+                top: -18,
+                left: -18,
+                child: Icon(icon,
+                    size: 84, color: Colors.white.withValues(alpha: 0.08)),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            locked ? Icons.lock_outline : icon,
+                            size: 18,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const Spacer(),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: locked
+                                ? Colors.white.withValues(alpha: 0.14)
+                                : AppColors.accent,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            locked ? 'اشتراك' : 'جديد',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.75),
+                            fontSize: 10.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    // Rotating shimmer ring around the card — draws the eye to the
+    // headline features. Locked gets a muted grey shimmer.
+    return GlowBorder(
+      colors: locked
+          ? const [Color(0xFF8A93A8), Color(0xFFCDD3E0)]
+          : [colors.first, Colors.white.withValues(alpha: 0.95)],
+      glowAlpha: locked ? 0.14 : 0.30,
+      child: card,
+    );
+  }
+}
+
+/// Server-driven teaser card for the upcoming CyberNet feature.
+/// Visibility + copy come from `feature_teasers.cybertech` in the
+/// dashboard payload so it can be flipped live without a rebuild.
+class _CyberTechTeaserCard extends ConsumerWidget {
+  const _CyberTechTeaserCard();
+
+  /// The card is the feature's front door: one tap opens the join
+  /// flow on the owner's first network (the most common case is a
+  /// single-network owner). With no network yet we steer to create
+  /// one — the join needs something to attach to.
+  Future<void> _openCyberJoin(BuildContext context, WidgetRef ref) async {
+    // The join flow only needs a persistence key + display name — the
+    // routers list inside it loads from local storage, so a slow or
+    // unreachable server must never freeze the tap. Fetch the network
+    // name opportunistically with a short timeout, else open anyway.
+    var key = 'local';
+    var name = 'شبكتي';
+    try {
+      final networks =
+          await ref.read(networksProvider.future).timeout(
+                const Duration(seconds: 5),
+              );
+      if (networks.isNotEmpty) {
+        final n = networks.first;
+        key = n['code']?.toString() ?? n['id']?.toString() ?? key;
+        name = n['name']?.toString() ?? name;
+      }
+    } catch (_) {}
+    if (!context.mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            JoinCyberScreen(networkKey: key, networkName: name),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final dashboard = ref.watch(dashboardDataProvider);
+    final data = dashboard.valueOrNull;
+    final teaser = data?['feature_teasers'] is Map
+        ? Map<String, dynamic>.from(
+            (data!['feature_teasers'] as Map)['cybertech'] is Map
+                ? (data['feature_teasers'] as Map)['cybertech'] as Map
+                : const {})
+        : null;
+    if (teaser == null || teaser['enabled'] != true) {
+      return const SizedBox.shrink();
+    }
+
+    final title = teaser['title']?.toString() ?? 'تقنية سايبر نت';
+    final subtitle = teaser['subtitle']?.toString() ?? '';
+
+    return GlowBorder(
+      radius: 18,
+      colors: const [Color(0xFF7C5CFF), Color(0xFF00E5FF)],
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(17),
+          onTap: () => _openCyberJoin(context, ref),
+          child: Ink(
+            height: 84,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.centerRight,
+                end: Alignment.centerLeft,
+                colors: [Color(0xFF10162F), Color(0xFF2A1B5E)],
+              ),
+              borderRadius: BorderRadius.circular(17),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF7C5CFF).withValues(alpha: 0.22),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.auto_awesome, color: Color(0xFFB9A5FF), size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        if (subtitle.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.65),
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_left, color: Colors.white54),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -632,27 +904,21 @@ class _TopUpAction extends StatelessWidget {
 }
 
 /// Vertical icon-over-label tile used by the dashboard action rows.
-/// [locked] renders the dimmed paywalled variant (grey + lock badge)
-/// so a `FeatureGate.lockedChild` fits the same slot instead of the
-/// full-size PremiumLockCard that broke the row layout.
 class _ActionTile extends StatelessWidget {
   final IconData icon;
   final String label;
   final Color color;
   final VoidCallback onTap;
-  final bool locked;
 
   const _ActionTile({
     required this.icon,
     required this.label,
     required this.color,
     required this.onTap,
-    this.locked = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final fg = locked ? AppColors.textGray : color;
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -670,26 +936,14 @@ class _ActionTile extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(icon, color: fg, size: 24),
-                if (locked)
-                  const Positioned(
-                    bottom: -4,
-                    left: -6,
-                    child: Icon(Icons.lock,
-                        size: 12, color: AppColors.textGray),
-                  ),
-              ],
-            ),
+            Icon(icon, color: color, size: 24),
             const SizedBox(height: 6),
             Text(
               label,
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: locked ? AppColors.textGray : AppColors.textDark,
+                color: AppColors.textDark,
               ),
               textAlign: TextAlign.center,
             ),
@@ -724,3 +978,5 @@ class _QuickAction extends StatelessWidget {
     );
   }
 }
+
+

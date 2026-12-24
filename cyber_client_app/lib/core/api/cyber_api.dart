@@ -72,8 +72,13 @@ class CyberApi {
 
   // ---------- public lookups (shared routes/api.php, read-only) ----------
 
-  Future<List<Governorate>> governorates() async {
-    final j = await _get('/governorates');
+  Future<List<Region>> regions() async {
+    final j = await _get('/regions');
+    return _list(j).map(Region.fromJson).toList();
+  }
+
+  Future<List<Governorate>> governorates(int regionId) async {
+    final j = await _get('/regions/$regionId/directorates');
     return _list(j).map(Governorate.fromJson).toList();
   }
 
@@ -92,9 +97,13 @@ class CyberApi {
     required String deviceId,
     required File idFront,
     File? idBack,
+    String? whatsappNo,
+    String? phoneNo,
   }) async {
     final form = FormData.fromMap({
       'full_name': fullName,
+      'whatsapp_no': whatsappNo,
+      'phone_no': phoneNo,
       'document_type': documentType,
       'directorate_id': directorateId,
       'sub_directorate_id': subDirectorateId,
@@ -109,7 +118,36 @@ class CyberApi {
           filename: 'id_back.jpg',
         ),
     });
-    final j = await _post('/cyber/register', form);
+    // AI document verification runs server-side on upload — the image
+    // trip + vision model can take a while, so this call gets a wide
+    // envelope while every other endpoint keeps the tight defaults.
+    final j = await _post(
+      '/cyber/register',
+      form,
+      options: Options(
+        sendTimeout: const Duration(seconds: 60),
+        receiveTimeout: const Duration(seconds: 120),
+      ),
+    );
+    return SimIssue.fromJson(j);
+  }
+
+  /// POST /cyber/account/restore — «لدي حساب رقمي بالفعل». The three
+  /// fields (4-part name + SIM + WhatsApp) must all match one
+  /// subscriber; on success the server binds this device back and the
+  /// app lands straight on the home screen.
+  Future<SimIssue> restoreAccount({
+    required String fullName,
+    required String simNo,
+    required String whatsappNo,
+    required String deviceId,
+  }) async {
+    final j = await _post('/cyber/account/restore', {
+      'full_name': fullName,
+      'sim_no': simNo,
+      'whatsapp_no': whatsappNo,
+      'device_id': deviceId,
+    });
     return SimIssue.fromJson(j);
   }
 
@@ -148,7 +186,23 @@ class CyberApi {
       subscription: d['subscription'] == null
           ? null
           : SubscriptionInfo.fromJson(d['subscription'] as Map<String, dynamic>),
+      speedTier: d['speed_tier'] as String?,
     );
+  }
+
+  /// POST /cyber/session/speed — subscriber's speed cap (2g..5g).
+  /// The roam-pull turns it into a per-IP MikroTik queue on next beat.
+  Future<bool> setSpeedTier({
+    required String simNo,
+    required String deviceId,
+    required String tier,
+  }) async {
+    final j = await _post('/cyber/session/speed', {
+      'sim_no': simNo,
+      'device_id': deviceId,
+      'tier': tier,
+    });
+    return j['success'] == true;
   }
 
   Future<SubscriptionInfo> subscribe({
@@ -164,6 +218,44 @@ class CyberApi {
       'idempotency_key': idempotencyKey,
     });
     return SubscriptionInfo.fromJson(j['data'] as Map<String, dynamic>);
+  }
+
+  // ---------- silent session (RG-3; backend contract RG-2) ----------
+
+  /// POST /cyber/session/connect — asks the backend to add client_ip
+  /// to the cyber-auth address-list on the network's MikroTik. This is
+  /// the whole «login» — no portal page, sim_no + device_id + the WiFi
+  /// IP are the credential.
+  Future<SessionGrant> sessionConnect({
+    required String simNo,
+    required String deviceId,
+    required String clientIp,
+  }) =>
+      _session('/cyber/session/connect', {
+        'sim_no': simNo,
+        'device_id': deviceId,
+        'client_ip': clientIp,
+      });
+
+  /// POST /cyber/session/heartbeat — renews the grant; the backend
+  /// re-checks the active subscription on every beat and answers
+  /// granted:false the moment it ends or is exhausted.
+  Future<SessionGrant> sessionHeartbeat({
+    required String simNo,
+    required String deviceId,
+    required String clientIp,
+  }) =>
+      _session('/cyber/session/heartbeat', {
+        'sim_no': simNo,
+        'device_id': deviceId,
+        'client_ip': clientIp,
+      });
+
+  Future<SessionGrant> _session(String path, Map<String, dynamic> body) async {
+    final j = await _post(path, body);
+    final d = j['data'];
+    return SessionGrant.fromJson(
+        d is Map ? Map<String, dynamic>.from(d) : j);
   }
 
   // ---------- identity certificate (CYB-01/02 pilot) ----------
@@ -228,9 +320,10 @@ class CyberApi {
     }
   }
 
-  Future<Map<String, dynamic>> _post(String path, Object body) async {
+  Future<Map<String, dynamic>> _post(String path, Object body,
+      {Options? options}) async {
     try {
-      final r = await _dio.post(path, data: body);
+      final r = await _dio.post(path, data: body, options: options);
       return _unwrap(r.data);
     } on DioException catch (e) {
       throw _err(e);

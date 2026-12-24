@@ -26,6 +26,44 @@ return [
         'keys_owner'    => env('AI_OPENROUTER_KEYS_OWNER', ''),
     ],
 
+    // Vision fallbacks for the CyberNet ID-verification chain — each is
+    // a separate free quota, so one provider's outage/rate-limit never
+    // stalls registrations. Tried after OpenRouter, in order.
+    'mistral' => [
+        'base_url' => 'https://api.mistral.ai/v1',
+        'keys_customer' => env('AI_MISTRAL_KEYS_CUSTOMER', ''),
+        'keys_owner'    => env('AI_MISTRAL_KEYS_OWNER', ''),
+    ],
+    'sambanova' => [
+        'base_url' => 'https://api.sambanova.ai/v1',
+        'keys_customer' => env('AI_SAMBANOVA_KEYS_CUSTOMER', ''),
+        'keys_owner'    => env('AI_SAMBANOVA_KEYS_OWNER', ''),
+    ],
+    'gemini' => [
+        'base_url' => 'https://generativelanguage.googleapis.com/v1beta',
+        'keys_customer' => env('AI_GEMINI_KEYS_CUSTOMER', ''),
+        'keys_owner'    => env('AI_GEMINI_KEYS_OWNER', ''),
+    ],
+
+    // Per-provider vision model lists — tried in order per provider.
+    // Verified against each account's live /models listing (2026-12):
+    // the Groq key exposes no VLM right now, so its list stays empty;
+    // Mistral needs the free «Experiment» tier activated in the console
+    // before these answer (402 otherwise).
+    'vision_models_groq' => [
+    ],
+    'vision_models_gemini' => [
+        'gemini-2.5-flash',
+        'gemini-2.5-flash-lite',
+    ],
+    'vision_models_mistral' => [
+        'mistral-small-latest',
+        'mistral-medium-latest',
+    ],
+    'vision_models_sambanova' => [
+        'gemma-4-31B-it',
+    ],
+
     'ocr' => [
         'base_url' => 'https://api.ocr.space/parse/image',
         'timeout'  => 25,
@@ -55,6 +93,7 @@ return [
     // via the ai.vision_models app_setting JSON, tried in order.
     'vision_models' => [
         'nvidia/nemotron-3.5-super-vl:free',
+        'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
         'google/gemma-4-31b-it:free',
         'google/gemma-4-26b-a4b-it:free',
     ],

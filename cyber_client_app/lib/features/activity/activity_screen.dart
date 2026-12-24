@@ -37,7 +37,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
       final dev = await SubscriberStore.deviceId();
       if (sim == null || dev == null) {
         setState(() {
-          _error = 'لا توجد شريحة مسجلة على هذا الجهاز';
+          _error = 'لا يوجد رقم سايبر نت مسجل على هذا الجهاز';
           _loading = false;
         });
         return;
@@ -139,7 +139,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
   String _date(DateTime? dt) =>
       dt == null ? '—' : DateFormat('d/M/y HH:mm').format(dt.toLocal());
 
-  String _gb(int bytes) => '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} جيجا';
+  String _gb(int bytes) => formatBytes(bytes);
 
   Widget _topupTile(TopupRecord t) => _tile(
         leading: const Icon(Icons.add_circle, color: CyberColors.success),

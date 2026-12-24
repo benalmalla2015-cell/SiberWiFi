@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../cyber_roam/presentation/widgets/cyber_status_chip.dart';
 import '../../data/networks_repository.dart';
 import '../providers/networks_provider.dart';
 import 'cards_screen.dart';
@@ -375,6 +376,11 @@ class _NetworkCard extends ConsumerWidget {
                   label: '${price.toStringAsFixed(0)} ر/يوم',
                 ),
               ],
+            ),
+            const SizedBox(height: 10),
+            CyberStatusChip(
+              networkKey: networkCode.isNotEmpty ? networkCode : 'local',
+              networkName: name,
             ),
             const SizedBox(height: 12),
             Row(

@@ -18,17 +18,21 @@ class AssistantScreen extends ConsumerStatefulWidget {
 class _AssistantScreenState extends ConsumerState<AssistantScreen>
     with WidgetsBindingObserver {
   final _scrollCtrl = ScrollController();
+  // Captured in initState — calling ref.read() inside dispose() throws
+  // silently in Riverpod 2.x, which is how the voice kept playing after
+  // leaving the screen.
+  late final AssistantNotifier _assistant;
 
   @override
   void initState() {
     super.initState();
+    _assistant = ref.read(assistantProvider.notifier);
     WidgetsBinding.instance.addObserver(this);
     // Entering the screen re-arms speech — a prior leave may have
     // suppressed it.
     Future.microtask(() {
-      final n = ref.read(assistantProvider.notifier);
-      n.unsilence();
-      n.checkHealth();
+      _assistant.unsilence();
+      _assistant.checkHealth();
     });
   }
 
@@ -37,7 +41,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen>
     WidgetsBinding.instance.removeObserver(this);
     // Voice must not keep playing after the user leaves the screen — and a
     // late reply must not start speaking into an empty room.
-    ref.read(assistantProvider.notifier).stopSpeaking();
+    _assistant.stopSpeaking();
     _scrollCtrl.dispose();
     super.dispose();
   }
@@ -50,7 +54,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
-      ref.read(assistantProvider.notifier).stopSpeaking();
+      _assistant.stopSpeaking();
     }
   }
 

@@ -37,6 +37,24 @@ class AiKeyProvider
         return $this->list('ai.openrouter_keys', config("ai.openrouter.keys_{$this->channel}", ''));
     }
 
+    /** @return list<string> */
+    public function mistralKeys(): array
+    {
+        return $this->list('ai.mistral_keys', config("ai.mistral.keys_{$this->channel}", ''));
+    }
+
+    /** @return list<string> */
+    public function sambanovaKeys(): array
+    {
+        return $this->list('ai.sambanova_keys', config("ai.sambanova.keys_{$this->channel}", ''));
+    }
+
+    /** @return list<string> */
+    public function geminiKeys(): array
+    {
+        return $this->list('ai.gemini_keys', config("ai.gemini.keys_{$this->channel}", ''));
+    }
+
     public function ocrKey(): ?string
     {
         $raw = AppSetting::get("ai.ocr_key_{$this->channel}")

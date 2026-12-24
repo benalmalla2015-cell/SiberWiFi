@@ -37,7 +37,7 @@ class DeviceController extends Controller
     public function bind(Request $request, CyberBillingService $billing): JsonResponse
     {
         $data = $request->validate([
-            'sim_no' => ['required', 'string', 'regex:/^74[0-9]{7}$/'],
+            'sim_no' => ['required', 'string', 'regex:/^\d{9}$/'],
             'device_id' => ['required', 'string', 'max:255'],
             'fcm_token' => ['nullable', 'string', 'max:512'],
         ]);
@@ -46,7 +46,7 @@ class DeviceController extends Controller
         if (! $subscriber) {
             return response()->json([
                 'success' => false,
-                'message' => 'رقم الشريحة غير موجود',
+                'message' => 'رقم سايبر نت غير موجود',
             ], 404);
         }
 
@@ -163,7 +163,7 @@ class DeviceController extends Controller
     public function certificate(Request $request, CyberBillingService $billing): JsonResponse
     {
         $data = $request->validate([
-            'sim_no' => ['required', 'string', 'regex:/^74[0-9]{7}$/'],
+            'sim_no' => ['required', 'string', 'regex:/^\d{9}$/'],
             'device_id' => ['required', 'string', 'max:255'],
         ]);
 
@@ -212,7 +212,7 @@ class DeviceController extends Controller
     public function destroy(Request $request, CyberBillingService $billing): JsonResponse
     {
         $data = $request->validate([
-            'sim_no' => ['required', 'string', 'regex:/^74[0-9]{7}$/'],
+            'sim_no' => ['required', 'string', 'regex:/^\d{9}$/'],
             'device_id' => ['required', 'string', 'max:255'],
         ]);
 

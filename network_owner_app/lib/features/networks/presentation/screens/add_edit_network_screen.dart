@@ -298,14 +298,14 @@ class _AddEditNetworkScreenState extends ConsumerState<AddEditNetworkScreen> {
               ),
               const SizedBox(height: 24),
               _buildImagePicker(
-                title: 'صورة الغلاف',
+                title: 'ارفق صورة شعار الشبكة',
                 existingUrl: widget.network?['cover_image_url'],
                 image: _coverImage,
                 onTap: () => _pickImage(true),
               ),
               const SizedBox(height: 16),
               _buildImagePicker(
-                title: 'صورة الخلفية',
+                title: 'ارفق صورة بانر شعار الشبكة',
                 existingUrl: widget.network?['background_image_url'],
                 image: _backgroundImage,
                 onTap: () => _pickImage(false),

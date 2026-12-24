@@ -92,7 +92,7 @@ class CyberAutoRenewService
         // authorize snapshot through the billing service's own builder.
         $package = $renewal->package;
         $startsAt = $subscription->ends_at->copy();
-        $endsAt = $startsAt->copy()->addDays((int) $package->duration_days);
+        $endsAt = $startsAt->copy()->addHours((int) $package->effective_duration_hours);
 
         $renewal->update([
             'starts_at' => $startsAt,

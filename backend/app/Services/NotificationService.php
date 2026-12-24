@@ -18,11 +18,13 @@ class NotificationService
     private const CREDENTIAL_PATHS = [
         'customer_app'      => 'firebase/customer-sa.json',
         'network_owner_app' => 'firebase/owner-sa.json',
+        'cyber_client_app'  => 'firebase/cyber-sa.json',
     ];
 
     private const CHANNELS = [
         'customer_app'      => 'saiberwifi_general',
         'network_owner_app' => 'saiberwifi_owner_general',
+        'cyber_client_app'  => 'cyber_general',
     ];
 
     private function messagingFor(string $app): ?Messaging

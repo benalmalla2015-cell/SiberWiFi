@@ -17,8 +17,12 @@ if (config('cyber.enabled', true)) {
         ->middleware('throttle:10,1')
         ->name('register');
 
+    Route::post('account/restore', [CyberRegisterController::class, 'restore'])
+        ->middleware('throttle:5,1')
+        ->name('account.restore');
+
     Route::get('subscribers/{sim_no}', [CyberRegisterController::class, 'show'])
-        ->where('sim_no', '74[0-9]{7}')
+        ->where('sim_no', '[0-9]{9}')
         ->middleware(['auth:sanctum', 'throttle:60,1'])
         ->name('subscribers.show');
 }
